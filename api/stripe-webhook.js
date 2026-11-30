@@ -415,7 +415,7 @@ async function sendPaymentEmail({ type, customerEmail, customerName, amount, mod
 
   <!-- FOOTER -->
   <tr><td align="center" style="padding:32px 0 0">
-    <p style="margin:0 0 6px;font-size:12px;color:#333">© 2026 Dazenty &nbsp;·&nbsp; <a href="https://dazenty.com" style="color:#555;text-decoration:none">dazenty.com</a> &nbsp;·&nbsp; <a href="mailto:hola@dazenty.com" style="color:#555;text-decoration:none">hola@dazenty.com</a></p>
+    <p style="margin:0 0 6px;font-size:12px;color:#333">© 2026 Dazenty &nbsp;·&nbsp; <a href="https://dazenty.com" style="color:#555;text-decoration:none">dazenty.com</a> &nbsp;·&nbsp; <a href="mailto:designerazenty@gmail.com" style="color:#555;text-decoration:none">designerazenty@gmail.com</a></p>
     <p style="margin:0;font-size:11px;color:#2a2a2a">Stripe envía automáticamente el recibo oficial a este mismo correo.</p>
   </td></tr>
 
