@@ -19,6 +19,10 @@
     {
       "source": "/auditor/:path*",
       "destination": "https://auditor-web-gratis.vercel.app/auditor/:path*"
+    },
+    {
+      "source": "/va-auditor/:path*",
+      "destination": "https://auditor-web-gratis.vercel.app/_vercel/insights/:path*"
     }
   ],
   "headers": [
