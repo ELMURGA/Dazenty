@@ -9,7 +9,7 @@ import { ART } from './servicios-art.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = 'https://dazenty.com';
 const WA = 'https://wa.me/34624903256';
-const CSS_V = '10';
+const CSS_V = '11';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const pad = (n) => String(n).padStart(2, '0');
@@ -54,9 +54,12 @@ ${SERVICES.map((s) => `                            <a href="/servicios/${s.slug}
         <nav class="mnav-main" aria-label="Menú móvil">
             <a href="/#inicio" class="mnav-link">Inicio</a>
             <div class="mnav-group">
-                <a href="/servicios" class="mnav-link">Servicios</a>
+                <button type="button" class="mnav-link mnav-toggle" aria-expanded="false" aria-controls="mnav-sub">Servicios<svg class="mnav-chevron" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 9l7 7 7-7"/></svg></button>
                 <div class="mnav-sub" id="mnav-sub">
-${SERVICES.map((s) => `                    <a href="/servicios/${s.slug}">${esc(s.name)}</a>`).join('\n')}
+                    <div class="mnav-sub__inner">
+${SERVICES.map((s) => `                        <a href="/servicios/${s.slug}">${esc(s.name)}</a>`).join('\n')}
+                        <a href="/servicios" class="mnav-all">Ver todos</a>
+                    </div>
                 </div>
             </div>
             <a href="/html/portfolio" class="mnav-link">Portfolio</a>

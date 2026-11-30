@@ -28,7 +28,7 @@
 
     <link rel="preload" href="/fonts/space-grotesk-latin-v22.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin-v20.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/css/site.min.css?v=10">
+    <link rel="stylesheet" href="/css/site.min.css?v=11">
     <script defer src="/js/cookies.js?v=2"></script>
     <script defer src="/js/analytics.js?v=2"></script>
     <script type="application/ld+json">
@@ -169,14 +169,17 @@
         <nav class="mnav-main" aria-label="Menú móvil">
             <a href="/#inicio" class="mnav-link">Inicio</a>
             <div class="mnav-group">
-                <a href="/servicios" class="mnav-link">Servicios</a>
+                <button type="button" class="mnav-link mnav-toggle" aria-expanded="false" aria-controls="mnav-sub">Servicios<svg class="mnav-chevron" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 9l7 7 7-7"/></svg></button>
                 <div class="mnav-sub" id="mnav-sub">
-                    <a href="/servicios/diseno-web">Diseño web</a>
-                    <a href="/servicios/software-a-medida">Software a medida</a>
-                    <a href="/servicios/automatizaciones-ia">Automatizaciones e IA</a>
-                    <a href="/servicios/diseno-grafico">Branding y diseño gráfico</a>
-                    <a href="/servicios/redes-sociales">Redes sociales</a>
-                    <a href="/servicios/seo-local">SEO y Google Business</a>
+                    <div class="mnav-sub__inner">
+                        <a href="/servicios/diseno-web">Diseño web</a>
+                        <a href="/servicios/software-a-medida">Software a medida</a>
+                        <a href="/servicios/automatizaciones-ia">Automatizaciones e IA</a>
+                        <a href="/servicios/diseno-grafico">Branding y diseño gráfico</a>
+                        <a href="/servicios/redes-sociales">Redes sociales</a>
+                        <a href="/servicios/seo-local">SEO y Google Business</a>
+                        <a href="/servicios" class="mnav-all">Ver todos</a>
+                    </div>
                 </div>
             </div>
             <a href="/html/portfolio" class="mnav-link">Portfolio</a>
