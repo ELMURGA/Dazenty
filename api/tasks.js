@@ -6,7 +6,7 @@
 // DELETE /api/tasks?id=xxx         → eliminar
 //
 // Con la cabecera x-isla-token (app Isla del Mac) en vez de la contraseña: solo ver las
-// pendientes y las terminadas en las últimas 48 h, crear (título y fecha) y marcar o
+// pendientes y las terminadas en las últimas 48 h, crear (título, fecha y descripción) y marcar o
 // desmarcar como hecha. No puede borrar ni tocar nada más.
 // ==========================================================
 
@@ -15,7 +15,7 @@ import { guard, guardIsla, sbSelect, sbInsert, sbUpdate, sbDelete, logActivity }
 const STATUSES = ['pendiente', 'en_progreso', 'completada', 'cancelada'];
 const PRIORITIES = ['baja', 'media', 'alta', 'urgente'];
 
-const ISLA_FIELDS = ['id', 'title', 'status', 'priority', 'due_date', 'completed_at'];
+const ISLA_FIELDS = ['id', 'title', 'description', 'status', 'priority', 'due_date', 'completed_at'];
 const forIsla = row => Object.fromEntries(ISLA_FIELDS.map(f => [f, row[f] ?? null]));
 
 // Peticiones de la app Isla: se atienden aparte para que ningún campo ni filtro de más se cuele
@@ -38,7 +38,13 @@ async function isla(req, res) {
     if (due !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(due))) {
       return res.status(400).json({ error: 'due_date debe tener el formato AAAA-MM-DD' });
     }
-    const created = await sbInsert('tasks', { title, due_date: due, status: 'pendiente', priority: 'media' });
+    const text = body.description ?? '';
+    if (typeof text !== 'string' || text.length > 2000) {
+      return res.status(400).json({ error: 'description debe ser un texto de 2000 caracteres como máximo' });
+    }
+    const created = await sbInsert('tasks', {
+      title, description: text.trim() || null, due_date: due, status: 'pendiente', priority: 'media',
+    });
     await logActivity('task', created.id, 'created', `Nueva tarea: ${created.title}`);
     return res.status(201).json(forIsla(created));
   }

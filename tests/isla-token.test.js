@@ -36,10 +36,10 @@ test('the Isla token lists open and recently finished tasks, only the needed fie
   const res = await call();
   assert.equal(res.code, 200);
   assert.deepEqual(res.body.map(t => t.title).sort(), ['open', 'recent']);
-  assert.deepEqual(Object.keys(res.body[0]).sort(), ['completed_at', 'due_date', 'id', 'priority', 'status', 'title']);
+  assert.deepEqual(Object.keys(res.body[0]).sort(), ['completed_at', 'description', 'due_date', 'id', 'priority', 'status', 'title']);
 });
 
-test('it creates a task keeping only title and date', async () => {
+test('it creates a task keeping only title, date and description', async () => {
   fake.reset();
   const res = await call({ method: 'POST', body: { title: '  Llamar  ', due_date: '2026-11-27', client_id: 'x', assigned_to: 'y' } });
   assert.equal(res.code, 201);
@@ -48,6 +48,11 @@ test('it creates a task keeping only title and date', async () => {
   assert.equal(fake.db.tasks[0].assigned_to, undefined);
   assert.equal((await call({ method: 'POST', body: { title: '' } })).code, 400);
   assert.equal((await call({ method: 'POST', body: { title: 'x', due_date: 'mañana' } })).code, 400);
+  const described = await call({ method: 'POST', body: { title: 'x', description: '  Pedir presupuesto  ' } });
+  assert.equal(described.body.description, 'Pedir presupuesto');
+  assert.equal(fake.db.tasks.at(-1).description, 'Pedir presupuesto');
+  assert.equal((await call({ method: 'POST', body: { title: 'x', description: 'a'.repeat(2001) } })).code, 400);
+  assert.equal((await call({ method: 'POST', body: { title: 'x', description: { a: 1 } } })).code, 400);
 });
 
 test('it ticks and unticks a task but changes nothing else', async () => {
