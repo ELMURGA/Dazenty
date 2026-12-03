@@ -379,12 +379,58 @@
     .reply-banner { border: 1px solid rgba(248,113,113,0.45); background: rgba(248,113,113,0.09); border-radius: 14px; padding: 14px; margin-bottom: 16px; }
 
     @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Face ID: pantalla de bloqueo, hoja de activación y Ajustes ── */
+    .fl { min-height: 100dvh; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+      padding: max(24px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+      background: radial-gradient(120% 70% at 50% 0%, rgba(217,119,98,0.16), transparent 60%), #050505; }
+    .fl-card { width: 100%; max-width: 360px; background: #111; border: 1px solid rgba(255,255,255,0.07); border-radius: 28px;
+      padding: 30px 24px 28px; text-align: center; color: #eaeaea; animation: modalIn 0.35s cubic-bezier(0.16,1,0.3,1);
+      transition: transform 0.15s ease, border-color 0.2s ease; -webkit-tap-highlight-color: transparent; }
+    .fl-card:active:not(:disabled) { transform: scale(0.98); }
+    .fl-card:hover { border-color: rgba(217,119,98,0.35); }
+    .fl-kicker { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #d97762; }
+    .fl-title { display: block; margin-top: 6px; font-weight: 700; font-size: 26px; color: #fff; }
+    .fl-icon { display: block; width: 104px; height: 104px; margin: 28px auto 24px; color: #d97762; }
+    .fl-hint { display: block; font-size: 14px; color: #9ca3af; }
+    .fl-error { min-height: 20px; font-size: 14px; color: #f87171; text-align: center; max-width: 340px; }
+    .fl-pass { font-size: 14px; font-weight: 600; color: #d97762; padding: 12px 18px; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
+    .fl[data-state="failed"] .fl-pass { width: 100%; max-width: 360px; background: #d97762; color: #000; border-radius: 14px; text-decoration: none; animation: modalIn 0.3s cubic-bezier(0.16,1,0.3,1); }
+    .fl[data-state="scanning"] .fid-face, #faceSheet[data-state="working"] .fid-face { animation: fidScan 1.1s ease-in-out infinite; transform-origin: 50% 50%; }
+    @keyframes fidScan { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.92); } }
+    #faceSheet { position: fixed; inset: auto 0 0 0; margin: 0 auto; width: 100%; max-width: 440px; border: 0; color: #eaeaea;
+      background: #111; border-radius: 28px 28px 0 0; padding: 12px 26px max(26px, env(safe-area-inset-bottom)); text-align: center;
+      box-shadow: 0 -20px 60px rgba(0,0,0,0.5); }
+    #faceSheet[open] { animation: sheetUp 0.35s cubic-bezier(0.16,1,0.3,1); }
+    #faceSheet::backdrop { background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+    @keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    @media (min-width: 640px) { #faceSheet { inset: 0; margin: auto; height: fit-content; border-radius: 28px; } }
+    .fs-grab { width: 44px; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.15); margin: 0 auto 22px; }
+    .fs-ring { width: 120px; height: 120px; margin: 0 auto; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #d97762, #6b3428); }
+    .fs-ring > span { width: 100px; height: 100px; border-radius: 50%; background: #111; display: flex; align-items: center; justify-content: center; color: #d97762; }
+    .fs-ring svg { width: 56px; height: 56px; }
+    .fs-check { display: none; }
+    #faceSheet[data-state="done"] .fs-check { display: block; }
+    #faceSheet[data-state="done"] .fs-face, #faceSheet[data-state="done"] .fs-actions { display: none; }
+    .fs-btn { width: 100%; min-height: 48px; border-radius: 14px; background: #d97762; color: #000; font-weight: 600; font-size: 15px; }
+    .fs-btn:disabled { opacity: 0.6; }
+    .fs-later { width: 100%; min-height: 44px; font-size: 14px; color: #9ca3af; margin-top: 4px; }
+    .faceid-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,0.05); }
+    .faceid-row strong { display: block; font-size: 14px; font-weight: 600; color: #eaeaea; }
+    .faceid-row small { display: block; font-size: 12px; color: #6b7280; margin-top: 2px; }
+    .faceid-remove { font-size: 13px; color: #9ca3af; padding: 8px 12px; min-height: 40px; border-radius: 10px; }
+    .faceid-remove:hover { color: #f87171; background: rgba(248,113,113,0.08); }
+    @media (prefers-reduced-motion: reduce) {
+      .fl-card, .fl[data-state="failed"] .fl-pass, #faceSheet[open] { animation: none; }
+      .fl[data-state="scanning"] .fid-face, #faceSheet[data-state="working"] .fid-face { animation: none; opacity: 0.6; }
+    }
     .spin { animation: spin 0.8s linear infinite; }
       /* Foco visible al navegar con teclado */
     :focus-visible { outline: 2px solid #d97762; outline-offset: 2px; }
   </style>
   <!-- Tailwind precompilado (npm run build:admin): antes se compilaba en el navegador con 400 KB de JS -->
-  <link rel="stylesheet" href="/css/admin.min.css?v=20261126b">
+  <link rel="stylesheet" href="/css/admin.min.css?v=20261203">
 </head>
 <body class="bg-brand-dark text-white min-h-screen antialiased">
 
@@ -421,10 +467,39 @@
           class="w-full bg-brand-blue text-black font-display font-semibold rounded-xl py-3 text-sm hover:opacity-90 transition-opacity flex items-center justify-center gap-2">
           Entrar
         </button>
+        <button type="button" id="loginFaceIdBtn" class="fl-pass w-full" style="display:none">Entrar con Face ID</button>
       </form>
     </div>
   </div>
 </div>
+
+<!-- Face ID: lo que se ve al abrir el panel si este dispositivo lo tiene activado (js/admin-faceid.js) -->
+<div id="faceLock" class="fl" style="display:none" data-state="idle">
+  <img src="/img/logodazenty.webp" alt="Dazenty" class="h-16 w-auto mb-4">
+  <button type="button" id="faceLockBtn" class="fl-card" aria-describedby="faceLockError">
+    <span class="fl-kicker">Dazenty OS</span>
+    <span class="fl-title font-display">Hola, Alejandro</span>
+    <svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fl-icon"><path d="M4 28V18C4 10.3 10.3 4 18 4h10M68 4h10c7.7 0 14 6.3 14 14v10M92 68v10c0 7.7-6.3 14-14 14H68M28 92H18C10.3 92 4 85.7 4 78V68"/><g class="fid-face"><path d="M30 34v8M66 34v8M49 34v19c0 3-2 5-5 5M31 66c10 9 24 9 34 0"/></g></svg>
+    <span id="faceLockHint" class="fl-hint">Pulsa para entrar con Face ID</span>
+  </button>
+  <p id="faceLockError" class="fl-error" role="alert"></p>
+  <button type="button" id="faceLockPassBtn" class="fl-pass">Entrar con contraseña</button>
+</div>
+
+<dialog id="faceSheet" aria-labelledby="faceSheetTitle" data-state="idle">
+  <div class="fs-grab"></div>
+  <div class="fs-ring"><span>
+    <svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fs-face"><path d="M4 28V18C4 10.3 10.3 4 18 4h10M68 4h10c7.7 0 14 6.3 14 14v10M92 68v10c0 7.7-6.3 14-14 14H68M28 92H18C10.3 92 4 85.7 4 78V68"/><g class="fid-face"><path d="M30 34v8M66 34v8M49 34v19c0 3-2 5-5 5M31 66c10 9 24 9 34 0"/></g></svg>
+    <svg class="fs-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+  </span></div>
+  <h2 id="faceSheetTitle" class="font-display font-bold text-2xl text-white mt-6">Entra con una mirada</h2>
+  <p id="faceSheetText" class="text-sm text-gray-400 mt-3 mx-auto" style="max-width:300px;line-height:1.55" role="status"></p>
+  <div class="fs-actions">
+    <p id="faceSheetError" class="fl-error mx-auto mt-3" role="alert"></p>
+    <button type="button" id="faceSheetBtn" class="fs-btn mt-1">Activar Face ID</button>
+    <button type="button" id="faceSheetLater" class="fs-later">Ahora no</button>
+  </div>
+</dialog>
 
 <!-- ═══════════════════════════════════════════════════════════════
      DASHBOARD (Dazenty OS)
@@ -960,7 +1035,7 @@
     <div id="settingsView" style="display:none">
       <div class="mb-6">
         <h2 class="font-display font-bold text-lg">Ajustes</h2>
-        <p class="text-gray-500 text-sm mt-0.5">Copia de seguridad del panel. Los avisos al móvil se configuran en Historias.</p>
+        <p class="text-gray-500 text-sm mt-0.5">Copia de seguridad y entrada con Face ID. Los avisos al móvil se configuran en Historias.</p>
       </div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         <section class="bg-brand-gray border border-white/5 rounded-2xl p-4 sm:p-5" aria-labelledby="backupTitle">
@@ -969,6 +1044,13 @@
           <p id="backupDetail" class="text-xs text-gray-500 mt-1"></p>
           <button type="button" id="backupNowBtn" onclick="runBackupNow()" class="mt-4 w-full sm:w-auto bg-brand-blue text-black font-display font-semibold text-sm rounded-xl px-5 py-3 hover:opacity-90 min-h-[44px] disabled:opacity-60">Hacer copia ahora</button>
           <p class="text-xs text-gray-600 mt-4">Cada madrugada se guarda una copia de leads, clientes, pagos, oportunidades, tareas, eventos, actividad, cobros pendientes, propuestas y plantillas en un almacén privado de Supabase. Se conservan las últimas 30.</p>
+        </section>
+        <section class="bg-brand-gray border border-white/5 rounded-2xl p-4 sm:p-5" aria-labelledby="faceIdTitle">
+          <h3 id="faceIdTitle" class="font-display font-semibold text-sm mb-1">Face ID</h3>
+          <p id="faceIdStatus" class="text-sm text-gray-300 mt-3" role="status">Cargando…</p>
+          <ul id="faceIdList" class="mt-3"></ul>
+          <button type="button" id="faceIdActivateBtn" style="display:none" class="mt-4 w-full sm:w-auto bg-brand-blue text-black font-display font-semibold text-sm rounded-xl px-5 py-3 hover:opacity-90 min-h-[44px]">Activar Face ID en este dispositivo</button>
+          <p class="text-xs text-gray-600 mt-4">Entra al panel mirando el móvil en lugar de escribir la contraseña. Se activa en cada dispositivo por separado y la contraseña sigue valiendo siempre.</p>
         </section>
       </div>
     </div>
@@ -2024,6 +2106,7 @@ async function doLogin(e) {
       document.getElementById('dashboard').style.display = 'flex';
       const data = await res.json().catch(() => []);
       clients = Array.isArray(data) ? data : [];
+      if (window.faceId && !faceId.isToken(pass)) faceId.offerAfterLogin();
       renderClients();
       renderSummary();
       // Las notificaciones abren /admin#historias o /admin#tasks: entramos directamente ahí
@@ -2036,6 +2119,8 @@ async function doLogin(e) {
       if (firstView !== 'leads') setTimeout(() => { prefetchJson('/api/leads?slim=1'); prefetchJson('/api/proposals'); }, 1200);
     } else {
       try { sessionStorage.removeItem('dz-admin-pass'); } catch { /* noop */ }
+      // La sesión de Face ID caduca a las 12 h: se vuelve a la pantalla de Face ID
+      if (window.faceId && faceId.isToken(pass) && faceId.lock()) return;
       err.style.display = 'block';
       document.getElementById('loginInput').value = '';
       document.getElementById('loginInput').focus();
@@ -2379,6 +2464,7 @@ function logout() {
   document.getElementById('loginScreen').style.display = 'flex';
   document.getElementById('loginInput').value = '';
   document.getElementById('loginError').style.display = 'none';
+  if (window.faceId) { faceId.refreshLoginButton(); if (faceId.lock()) return; }
   document.getElementById('loginInput').focus();
 }
 
@@ -2388,8 +2474,12 @@ async function showDashboard() {
   await loadClients();
 }
 
-// Focus automático en el campo de contraseña al cargar
-document.getElementById('loginInput').focus();
+// Focus automático en el campo de contraseña al cargar (si hay Face ID, js/admin-faceid.js enseña su pantalla)
+try {
+  if (!sessionStorage.getItem('dz-admin-pass') && localStorage.getItem('dz-faceid') && window.PublicKeyCredential) {
+    document.getElementById('loginScreen').style.display = 'none';
+  } else document.getElementById('loginInput').focus();
+} catch { document.getElementById('loginInput').focus(); }
 
 // Sesión recordada: al recargar la página vuelve a entrar sola (mientras la pestaña siga abierta)
 try {
@@ -7134,6 +7224,7 @@ function renderBackupStatus(last) {
   detail.textContent = `${last.source === 'manual' ? 'Manual' : 'Automática'} · ${fmtAmt(rows)} registros · ${fmtAmt(kb)} KB${last.errors?.length ? ` · ⚠ no se pudo leer: ${last.errors.join(', ')}` : ''}`;
 }
 async function loadSettingsView() {
+  if (window.faceId) faceId.renderSettings();
   try { renderBackupStatus((await leadApi('/api/backup-cron')).last); }
   catch (err) { document.getElementById('backupLast').textContent = err.message; }
 }
@@ -7153,6 +7244,7 @@ async function runBackupNow() {
 </script>
 <!-- Vercel Analytics -->
 <script src="/js/admin-jobs.js?v=20261009"></script>
+<script src="/js/admin-faceid.js?v=20261203"></script>
 <script defer src="/_vercel/insights/script.js"></script>
 </body>
 </html>

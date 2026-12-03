@@ -8,6 +8,7 @@
     "build:admin": "tailwindcss -c tailwind.admin.config.js -i input-admin.css -o css/admin.min.css --minify"
   },
   "dependencies": {
+    "@simplewebauthn/server": "^13.3.3",
     "@vercel/analytics": "^2.0.1",
     "stripe": "^16.0.0",
     "web-push": "^3.6.7"
