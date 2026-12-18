@@ -356,6 +356,9 @@
                     data-filter="web">Desarrollo Web</button>
                 <button
                     class="portfolio-filter px-6 py-3 rounded-full border border-white/20 text-sm font-medium hover:bg-white/5 transition-all text-white"
+                    data-filter="software">Software</button>
+                <button
+                    class="portfolio-filter px-6 py-3 rounded-full border border-white/20 text-sm font-medium hover:bg-white/5 transition-all text-white"
                     data-filter="design">Diseño Gráfico</button>
                 <button
                     class="portfolio-filter px-6 py-3 rounded-full border border-white/20 text-sm font-medium hover:bg-white/5 transition-all text-white"
@@ -365,6 +368,42 @@
             <!-- Portfolio Grid (Grid compacto con diseño aspect-square, grayscale y hover scale) -->
             <div class="compact-grid mb-16 md:mb-24" id="portfolio-grid">
                 
+                <!-- Software - FlowPocket -->
+                <article class="project-card group cursor-pointer reveal" data-category="software" data-id="flowpocket">
+                    <div class="relative overflow-hidden aspect-square bg-neutral-900 mb-4 rounded-lg">
+                        <img src="../proyectos/web_flowpocket.webp?v=2" alt="FlowPocket: app móvil para controlar n8n" width="1200" height="750" class="project-img w-full h-full object-cover" loading="lazy">
+                        <div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-500 bg-black/20 backdrop-blur-[1px]">
+                            <span class="project-hover-badge transform translate-y-2 group-hover:translate-y-0 transition-transform duration-500">Ver Detalles</span>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
+                            <span>App Móvil / Open Source</span>
+                            <span class="w-1 h-1 bg-gray-600 rounded-full"></span>
+                            <span>2026</span>
+                        </div>
+                        <h3 class="font-display text-lg font-bold uppercase tracking-tight text-white group-hover:text-brand-blue transition-colors">FlowPocket</h3>
+                    </div>
+                </article>
+
+                <!-- Software - Surtia -->
+                <article class="project-card group cursor-pointer reveal" data-category="software" data-id="surtia">
+                    <div class="relative overflow-hidden aspect-square bg-neutral-900 mb-4 rounded-lg">
+                        <img src="../proyectos/web_surtia.webp?v=1" alt="Surtia: app para encontrar la gasolina más barata" width="1200" height="750" class="project-img w-full h-full object-cover" loading="lazy">
+                        <div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-500 bg-black/20 backdrop-blur-[1px]">
+                            <span class="project-hover-badge transform translate-y-2 group-hover:translate-y-0 transition-transform duration-500">Ver Detalles</span>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
+                            <span>Web App / PWA</span>
+                            <span class="w-1 h-1 bg-gray-600 rounded-full"></span>
+                            <span>2026</span>
+                        </div>
+                        <h3 class="font-display text-lg font-bold uppercase tracking-tight text-white group-hover:text-brand-blue transition-colors">Surtia</h3>
+                    </div>
+                </article>
+
                 <!-- Proyecto 1 - JC Autos -->
                 <article class="project-card group cursor-pointer reveal" data-category="web" data-id="jcautos">
                     <div class="relative overflow-hidden aspect-square bg-neutral-900 mb-4 rounded-lg">
@@ -416,24 +455,6 @@
                             <span>2025</span>
                         </div>
                         <h3 class="font-display text-lg font-bold uppercase tracking-tight text-white group-hover:text-brand-blue transition-colors">Jándula</h3>
-                    </div>
-                </article>
-
-                <!-- Proyecto 4 - Hermanos Hervás -->
-                <article class="project-card group cursor-pointer reveal" data-category="web" data-id="hermanos">
-                    <div class="relative overflow-hidden aspect-square bg-neutral-900 mb-4 rounded-lg">
-                        <img src="../proyectos/web_hermanoshervas.webp?v=2" alt="Hermanos Hervás" width="1000" height="625" class="project-img w-full h-full object-cover" loading="lazy">
-                        <div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-500 bg-black/20 backdrop-blur-[1px]">
-                            <span class="project-hover-badge transform translate-y-2 group-hover:translate-y-0 transition-transform duration-500">Ver Detalles</span>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest text-gray-500 mb-1">
-                            <span>Digital Platform</span>
-                            <span class="w-1 h-1 bg-gray-600 rounded-full"></span>
-                            <span>2025</span>
-                        </div>
-                        <h3 class="font-display text-lg font-bold uppercase tracking-tight text-white group-hover:text-brand-blue transition-colors">Hermanos Hervás</h3>
                     </div>
                 </article>
 
@@ -800,6 +821,28 @@
 
             // --- 3. Lógica del Drawer Modal (Cajón) con 15 proyectos de Dazenty ---
             const projectData = {
+                'flowpocket': {
+                    shots: { d: '../proyectos/fichas/flowpocket-d.webp', m: '../proyectos/fichas/flowpocket-m.webp' },
+                    title: 'FlowPocket',
+                    image: '../proyectos/web_flowpocket.webp?v=2',
+                    category: 'App Móvil / Open Source',
+                    year: '2026',
+                    client: 'Proyecto propio de Dazenty',
+                    services: 'Diseño de producto<br>Desarrollo Node.js<br>Seguridad (Face ID)',
+                    desc: '<p>FlowPocket es una PWA de código abierto para controlar n8n desde el móvil. Muestra el estado de la instancia, las ejecuciones y errores de las últimas 24 horas, el nodo exacto que falló, y permite reintentar o lanzar flujos con un toque.</p><p>Se desbloquea con Face ID o Touch ID mediante passkeys, agrupa los flujos por cliente y la API key de n8n se queda en el servidor: el móvil nunca la ve. Incluye un modo demo para probarla sin instancia de n8n.</p>',
+                    link: 'https://github.com/ELMURGA/flowpocket'
+                },
+                'surtia': {
+                    shots: { d: '../proyectos/fichas/surtia-d.webp', m: '../proyectos/fichas/surtia-m.webp' },
+                    title: 'Surtia',
+                    image: '../proyectos/web_surtia.webp?v=1',
+                    category: 'Web App / PWA',
+                    year: '2026',
+                    client: 'Proyecto propio de Dazenty',
+                    services: 'Diseño de producto<br>Desarrollo PWA<br>Datos oficiales MITECO',
+                    desc: '<p>Surtia es una app gratuita para encontrar la gasolinera más barata de España. Usa los precios oficiales del Ministerio, calcula el coste real de repostar contando el desvío de ida y vuelta y los descuentos, y los compara en lista y en mapa.</p><p>Incluye alertas de precio, planificador de viaje con paradas, tickets y varios vehículos. Funciona como app instalable en el móvil y carga al instante gracias a la copia local de precios. Las capturas usan datos de muestra.</p>',
+                    link: 'https://surtia-app.vercel.app'
+                },
                 'jcautos': {
                     shots: { d: '../proyectos/fichas/jcautos-d.webp', m: '../proyectos/fichas/jcautos-m.webp' },
                     title: 'JOCARS AUTOMOVILES',
@@ -832,17 +875,6 @@
                     services: 'UX/UI Design<br>E-Commerce Dev<br>Stripe Integration',
                     desc: '<p>E-commerce de moda femenina para Jándula. La tienda online incluye catálogo con filtros por talla, color y categoría, carrito de compra, pasarela de pago segura, gestión de pedidos y panel de cliente privado.</p><p>El diseño cálido y elegante está pensado para convertir visitas en compras de forma fluida.</p>',
                     link: 'https://jandulamodautrera.com'
-                },
-                'hermanos': {
-                    shots: { d: '../proyectos/fichas/hermanos-d.webp', m: '../proyectos/fichas/hermanos-m.webp' },
-                    title: 'Hermanos Hervás',
-                    image: '../proyectos/web_hermanoshervas.webp?v=2',
-                    category: 'Digital Platform',
-                    year: '2025',
-                    client: 'Proyecto concepto (demo)',
-                    services: 'UX/UI Design<br>Web Development<br>Reservations System',
-                    desc: '<p>Proyecto concepto: demo de web de restaurante. Permite consultar la carta completa, ver los menús del día y de temporada, y reservar mesa online a cualquier hora. No es un encargo de cliente.</p><p>El sistema cuenta con panel de administración de reservas e integración de alertas automáticas por correo electrónico.</p>',
-                    link: 'https://hermanos-hervas.vercel.app'
                 },
                 'costadelsol': {
                     shots: { d: '../proyectos/fichas/costadelsol-d.webp', m: '../proyectos/fichas/costadelsol-m.webp' },
@@ -959,7 +991,7 @@
             const scD = $('sc-desktop'), scM = $('sc-mobile'), scP = $('cs-poster');
             const scScrollD = $('sc-scroll-d'), scScrollM = $('sc-scroll-m');
             const scPlay = $('sc-play'), scTools = $('cs-tools'), scProgress = $('sc-progress');
-            const accents = { jcautos: '#d4a73a', davidvillalba: '#c2a275', jandula: '#e58aa6', hermanos: '#e8801a', costadelsol: '#cfa84b', sevillatp: '#e3b92c', camu: '#c8202a' };
+            const accents = { jcautos: '#d4a73a', davidvillalba: '#c2a275', jandula: '#e58aa6', costadelsol: '#cfa84b', sevillatp: '#e3b92c', camu: '#c8202a' };
             let current = null, scRaf = 0, lastFocus = null, _drawerScrollY = 0;
 
             const order = () => [...document.querySelectorAll('.project-card')].filter(c => c.style.display !== 'none').map(c => c.getAttribute('data-id')).filter(id => projectData[id]);
