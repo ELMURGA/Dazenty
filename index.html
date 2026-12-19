@@ -43,6 +43,19 @@
     <link rel="preload" href="/fonts/space-grotesk-latin-v22.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin-v20.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/site.min.css?v=11">
+    <script>
+        // Retira el dominio del fragmento antes de cookies y analítica.
+        (() => {
+            const prefix = '#contacto?auditor=';
+            if (!location.hash.startsWith(prefix)) return;
+            const host = location.hash.slice(prefix.length).toLowerCase();
+            history.replaceState(history.state, '', location.pathname + location.search + '#contacto');
+            const domain = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/;
+            if (domain.test(host) && !/\.(?:local|localhost|internal|onion|lan)$/.test(host)) {
+                document.documentElement.dataset.auditorHost = host;
+            }
+        })();
+    </script>
     <script defer src="/js/cookies.js?v=2"></script>
     <script defer src="/js/analytics.js?v=2"></script>
 
@@ -978,7 +991,7 @@
     </a>
 
     <!-- Scripts (GSAP + Lenis + Main) con defer para no bloquear renderizado -->
-    <script src="/js/main.js?v=10" defer></script>
+    <script src="/js/main.js?v=11" defer></script>
     <script src="/js/servicios.js?v=1" defer></script>
     <script src="/js/hero3d.js?v=4" defer></script>
     <!-- Slider de reseñas con transición suave -->

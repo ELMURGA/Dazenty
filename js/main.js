@@ -147,6 +147,13 @@ if (!isTouchDevice && !reducedMotion.matches && 'IntersectionObserver' in window
 // Contact Form — AJAX para evitar que la página navegue/suba al enviar
 const contactForm = document.getElementById('contactForm');
 if (contactForm) {
+    const auditorHost = document.documentElement.dataset.auditorHost;
+    delete document.documentElement.dataset.auditorHost;
+    const message = contactForm.querySelector('[name="message"]');
+    if (auditorHost && message && !message.value) {
+        message.value = `Hola, he usado el auditor de Dazenty para ${auditorHost} y me gustaría pedir presupuesto para corregir los fallos del informe.`;
+    }
+
     // Anti-bot: marca timestamp de carga; el servidor rechaza envíos demasiado rápidos
     const tsField = contactForm.querySelector('[name="ts"]');
     if (tsField) tsField.value = Date.now();
@@ -223,7 +230,7 @@ if (contactForm) {
             });
 
             if (res.ok) {
-                window.va && window.va('event', { name: 'Contact Form Submitted', data: { service: payload.service } });
+                window.va && window.va('event', { name: 'Contact Form Submitted', data: { service: payload.service, ...(auditorHost ? { source: 'auditor' } : {}) } });
                 contactForm.reset();
                 submitBtn.textContent = '✓ Mensaje enviado. ¡Gracias!';
                 submitBtn.style.background = '#22c55e';
