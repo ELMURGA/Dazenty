@@ -4,7 +4,7 @@ import { createFakeSupabase } from './helpers/fake-supabase.js';
 
 process.env.SUPABASE_URL = 'https://fake.supabase.test';
 process.env.SUPABASE_SERVICE_KEY = 'service-key';
-process.env.ADMIN_PASSWORD = 'secret-pass';
+process.env.ADMIN_SESSION_SECRET = crypto.randomUUID();
 
 const fake = createFakeSupabase(['app_settings', 'activities']);
 fake.install();
@@ -26,7 +26,7 @@ function call(method, query, { body, headers = {} } = {}) {
   });
 }
 
-test('session tokens are signed, expire and die when the password changes', () => {
+test('session tokens are signed, expire and die when the signing secret changes', () => {
   const now = Date.now();
   const { token, expiresAt } = createSessionToken('secret-pass', now);
   assert.equal(expiresAt, now + 12 * 3600_000);
@@ -38,10 +38,10 @@ test('session tokens are signed, expire and die when the password changes', () =
   assert.equal(verifySessionToken('dzs.123.abc', 'secret-pass', now), false);
 });
 
-test('the admin API accepts a Face ID session token as well as the password', async () => {
-  const { token } = createSessionToken('secret-pass');
+test('the admin API accepts a Face ID session token and rejects a raw password', async () => {
+  const { token } = createSessionToken(process.env.ADMIN_SESSION_SECRET);
   assert.equal(await adminAuthError({ headers: { 'x-admin-password': token }, socket: {} }), null);
-  assert.equal(await adminAuthError({ headers: { 'x-admin-password': 'secret-pass' }, socket: {} }), null);
+  assert.equal((await adminAuthError({ headers: { 'x-admin-password': 'secret-pass' }, socket: {} })).status, 401);
   const bad = createSessionToken('otra').token;
   assert.equal((await adminAuthError({ headers: { 'x-admin-password': bad }, socket: {} })).status, 401);
 });
@@ -65,15 +65,15 @@ test('only dazenty.com and localhost can use Face ID', () => {
   assert.equal(relyingParty(undefined), null);
 });
 
-test('registering and listing devices needs the admin password', async () => {
+test('registering and listing devices requires an admin session', async () => {
   assert.equal((await call('POST', { action: 'register-options' })).statusCode, 401);
   assert.equal((await call('GET', {})).statusCode, 401);
-  const ok = await call('POST', { action: 'register-options' }, { headers: { 'x-admin-password': 'secret-pass' } });
+  const ok = await call('POST', { action: 'register-options' }, { headers: { 'x-admin-password': createSessionToken(process.env.ADMIN_SESSION_SECRET).token } });
   assert.equal(ok.statusCode, 200);
   assert.equal(ok.body.options.rp.id, 'dazenty.com');
   assert.equal(ok.body.options.authenticatorSelection.userVerification, 'required');
   assert.equal(ok.body.options.challenge, ok.body.state.split('.')[2]);
-  const foreign = await call('POST', { action: 'register-options' }, { headers: { 'x-admin-password': 'secret-pass', origin: 'https://evil.test' } });
+  const foreign = await call('POST', { action: 'register-options' }, { headers: { 'x-admin-password': createSessionToken(process.env.ADMIN_SESSION_SECRET).token, origin: 'https://evil.test' } });
   assert.equal(foreign.statusCode, 403);
 });
 

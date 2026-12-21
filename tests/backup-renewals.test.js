@@ -5,7 +5,7 @@ import { createFakeSupabase, callHandler as call } from './helpers/fake-supabase
 
 process.env.SUPABASE_URL = 'https://fake.supabase.test';
 process.env.SUPABASE_SERVICE_KEY = 'service-key';
-process.env.ADMIN_PASSWORD = 'secret-pass';
+process.env.ADMIN_SESSION_SECRET = crypto.randomUUID();
 process.env.CRON_SECRET = 'cron-secret';
 
 const fake = createFakeSupabase(['leads', 'clients', 'payments', 'opportunities', 'tasks', 'events', 'activities',

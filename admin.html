@@ -41,7 +41,20 @@
     input:focus, textarea:focus, select:focus { border-color: #d97762; }
     textarea { resize: vertical; min-height: 70px; }
     #jobDetailBox :is(input:not([type=checkbox]), select, textarea) { padding: 10px 14px; }
-    select option { background: #121212; }
+    /* Selectores iguales en Chrome, Safari, Firefox y móvil: sin estilo nativo y con flecha propia.
+       Los !important evitan que clases como .lead-stage-select o px-4 borren la flecha. */
+    :root { color-scheme: dark; }
+    select:not([multiple]) {
+      -webkit-appearance: none; -moz-appearance: none; appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+      background-repeat: no-repeat !important;
+      background-position: right 12px center !important;
+      background-size: 12px 12px !important;
+      padding-left: 12px !important;
+      padding-right: 34px !important;
+      min-height: 36px; line-height: 1.3; text-overflow: ellipsis; cursor: pointer;
+    }
+    select option, select optgroup { background: #121212; color: #eaeaea; }
 
     /* Modal */
     #modal-overlay {
@@ -278,7 +291,33 @@
     .lead-row-head { padding-left: 17px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #6b7280;
       border-bottom: 1px solid rgba(255,255,255,0.05); }
     .lc-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .lc-contact { min-width: 0; }
+    .lc-contact, .lc-stage { min-width: 0; }
+    .lc-contact > span, .ld-follow > div > span {
+      white-space: normal; max-width: 100%; overflow-wrap: anywhere;
+    }
+    .ld-follow > div:first-child, .reply-banner > div { flex-wrap: wrap; }
+    .lead-detail-panel { min-width: 0; max-width: 100vw; }
+    #leadDetailBody { overflow-wrap: anywhere; }
+    #leadDetailBody input, #leadDetailBody select { min-width: 0; max-width: 100%; }
+    .lc-main .truncate { white-space: normal; overflow-wrap: anywhere; }
+    .lc-main > div { flex: 1; }
+    .lead-row .lc-stage select { font-size: 12px; }
+    @media (max-width: 639px) {
+      #leadsView > div:first-child > div:first-child { display: none; }
+      #leadsView > div:first-child { margin-bottom: 12px; }
+      #leadsView button, #leadsView select { min-height: 40px; }
+      #leadsView .lead-toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto; }
+      .lead-toolbar .lead-seg { grid-area: 1 / 1 / 2 / 3; }
+      .lead-seg button { flex: 1; }
+      #leadDueBtn { grid-column: 1 / -1; }
+      #leadSortSelect { width: 100%; }
+      #leadSelectBtn { padding-inline: 10px; }
+      #leadSearchInput { font-size: 16px; }
+      #leadBulkBar { max-height: 45dvh; overflow-y: auto; }
+      .leads-list.select-mode { margin-bottom: 230px; }
+      #leadDetailBody .temp-seg button { min-width: 0; padding-inline: 2px; font-size: 11px; }
+      #leadDetailBody .ld-follow { padding: 12px; }
+    }
     .lc-actions { display: flex; gap: 6px; justify-content: flex-end; }
     .lead-check { width: 20px; height: 20px; padding: 0; flex-shrink: 0; accent-color: #d97762; }
     .lead-act { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
@@ -289,18 +328,30 @@
     .lead-group-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; background: rgba(255,255,255,0.02);
       border-bottom: 1px solid rgba(255,255,255,0.05); }
     @media (min-width: 768px) {
-      .lead-row, .lead-row-head { grid-template-columns: minmax(0,1fr) 140px 136px 64px 122px; }
+      .lead-row, .lead-row-head { grid-template-columns: minmax(0,1fr) 158px minmax(142px, 22%) 64px 122px; }
       .lc-value { text-align: right; font-size: 13px; color: #d97762; }
       .lc-value-m { display: none; }
       .lead-row-head span:nth-child(4) { text-align: right; }
     }
     @media (max-width: 767px) {
       .lead-row-head { display: none; }
-      .lead-row { grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "main actions" "stage contact"; padding: 12px 12px 12px 11px; }
+      .lead-row { grid-template-columns: minmax(0,1fr) auto;
+        grid-template-areas: "main main" "stage actions" "contact contact";
+        gap: 10px 8px; padding: 14px 12px; }
       .lc-main { grid-area: main; }
       .lc-actions { grid-area: actions; }
       .lc-stage { grid-area: stage; max-width: 172px; }
-      .lc-contact { grid-area: contact; text-align: right; }
+      .lc-contact { grid-area: contact; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+      .lc-contact > span { margin-top: 0; }
+      .lc-actions .lead-act { width: 40px; height: 40px; }
+      .lc-main .font-medium { font-size: 15px; }
+      .lead-row .lc-stage { max-width: 205px; }
+      .lead-row .lc-stage select { padding-left: 8px !important; padding-right: 24px !important; background-position: right 7px center !important; }
+      @media (max-width: 359px) {
+        .lead-row { grid-template-areas: "main main" "stage stage" "contact contact" "actions actions"; }
+        .lead-row .lc-stage { max-width: none; }
+        .lc-actions .lead-act { flex: 1; }
+      }
       .lc-value { display: none; }
     }
     .lead-bulk { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 30;
@@ -435,7 +486,10 @@
     :focus-visible { outline: 2px solid #d97762; outline-offset: 2px; }
   </style>
   <!-- Tailwind precompilado (npm run build:admin): antes se compilaba en el navegador con 400 KB de JS -->
-  <link rel="stylesheet" href="/css/admin.min.css?v=20261215">
+  <link rel="stylesheet" href="/css/admin.min.css?v=20261221">
+  <style>
+    body .text-gray-500, body .text-gray-600, body .text-gray-700 { color: #a1a1aa; }
+  </style>
 </head>
 <body class="bg-brand-dark text-white min-h-screen antialiased">
 
@@ -451,13 +505,13 @@
       <p class="text-xs font-semibold text-brand-blue uppercase tracking-widest mb-1">Panel de administración</p>
       <h1 class="font-display font-bold text-xl mb-6 text-white">Acceso privado</h1>
       <form id="loginForm" onsubmit="doLogin(event)">
-        <label class="block text-xs text-gray-500 uppercase tracking-wider mb-1.5">Contraseña</label>
+        <label for="loginInput" class="block text-xs text-gray-500 uppercase tracking-wider mb-1.5">Contraseña</label>
         <div class="relative mb-4">
           <input type="password" id="loginInput" placeholder="Introduce la contraseña" autocomplete="current-password"
             style="padding-right:44px" class="!rounded-xl">
           <button type="button" onclick="toggleLoginPassword()"
-            class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-300 transition-colors"
-            tabindex="-1" aria-label="Mostrar u ocultar contraseña">
+            class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-300 transition-colors" style="width:32px;height:36px;display:grid;place-items:center"
+            aria-label="Mostrar u ocultar contraseña">
             <svg id="eyeIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.75">
               <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
               <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
@@ -467,7 +521,7 @@
             </svg>
           </button>
         </div>
-        <p id="loginError" class="text-red-400 text-sm mb-4" style="display:none">Contraseña incorrecta</p>
+        <p role="alert" id="loginError"  class="text-red-400 text-sm mb-4" style="display:none">Contraseña incorrecta</p>
         <button type="submit" id="loginBtn"
           class="w-full bg-brand-blue text-black font-display font-semibold rounded-xl py-3 text-sm hover:opacity-90 transition-opacity flex items-center justify-center gap-2">
           Entrar
@@ -941,7 +995,7 @@
       </div>
       <div class="relative mb-3">
         <svg class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
-        <input id="leadSearchInput" type="search" placeholder="Buscar por nombre, empresa, email, teléfono, ciudad…"
+        <input id="leadSearchInput" type="search" placeholder="Buscar en el CRM" aria-label="Buscar en el CRM"
           oninput="handleLeadSearch(this.value)" class="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl">
       </div>
 
@@ -1601,7 +1655,7 @@
 ════════════════════════════════════════════════════════════════ -->
 <div id="leadDetailOverlay" onclick="closeLeadDetailOnOverlay(event)"
   class="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 flex justify-end" style="display:none">
-  <div id="leadDetailPanel" class="lead-detail-panel bg-brand-dark border-l border-white/10 h-full flex flex-col">
+  <div id="leadDetailPanel" role="dialog" aria-modal="true" aria-labelledby="leadDetailName" class="lead-detail-panel bg-brand-dark border-l border-white/10 h-full flex flex-col">
     <div class="flex items-start justify-between gap-3 p-4 sm:p-6 border-b border-white/5">
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap mb-1">
@@ -1610,7 +1664,7 @@
         </div>
         <p id="leadDetailCompany" class="text-sm text-gray-500 truncate"></p>
       </div>
-      <button onclick="closeLeadDetail()" class="text-gray-600 hover:text-white transition-colors p-1 shrink-0">
+      <button aria-label="Cerrar ficha" onclick="closeLeadDetail()" class="text-gray-600 hover:text-white transition-colors p-1 shrink-0">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
       </button>
     </div>
@@ -2093,29 +2147,41 @@ function toggleLoginPassword() {
   }
 }
 
-async function doLogin(e) {
+async function doLogin(e, resume = false) {
   e.preventDefault();
-  const pass = document.getElementById('loginInput').value;
-  const btn  = document.getElementById('loginBtn');
-  const err  = document.getElementById('loginError');
-  if (!pass) return;
-
+  const input = document.getElementById('loginInput');
+  const btn = document.getElementById('loginBtn');
+  const err = document.getElementById('loginError');
+  if (btn.disabled || (!resume && !input.value)) return;
   btn.disabled = true;
   btn.textContent = 'Verificando…';
   err.style.display = 'none';
-
   try {
+    if (!resume) {
+      const body = { action: 'password', password: input.value };
+      input.value = '';
+      const response = await fetch('/api/session', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        err.textContent = result.error || 'Vuelve a iniciar sesión.';
+        err.style.display = 'block';
+        return;
+      }
+    }
+    const pass = 'session';
     const res = await fetch('/api/clients', {
       headers: { 'x-admin-password': pass }
     });
     if (res.ok || res.status === 200) {
       adminPass = pass;
-      try { sessionStorage.setItem('dz-admin-pass', pass); } catch { /* noop */ }
+      try { sessionStorage.removeItem('dz-signed-out'); sessionStorage.setItem('dz-active', '1'); } catch { /* noop */ }
       document.getElementById('loginScreen').style.display = 'none';
       document.getElementById('dashboard').style.display = 'flex';
       const data = await res.json().catch(() => []);
       clients = Array.isArray(data) ? data : [];
-      if (window.faceId && !faceId.isToken(pass)) faceId.offerAfterLogin();
+      if (window.faceId && !resume) faceId.offerAfterLogin();
       renderClients();
       renderSummary();
       // Las notificaciones abren /admin#historias o /admin#tasks: entramos directamente ahí
@@ -2127,14 +2193,16 @@ async function doLogin(e) {
       // Los leads son lo más pesado: se piden al repartir ya la primera pantalla, para que «Leads» abra al instante
       if (firstView !== 'leads') setTimeout(() => { prefetchJson('/api/leads?slim=1'); prefetchJson('/api/proposals'); }, 1200);
     } else {
-      try { sessionStorage.removeItem('dz-admin-pass'); } catch { /* noop */ }
+      try { sessionStorage.removeItem('dz-active'); } catch { /* noop */ }
       // La sesión de Face ID caduca a las 12 h: se vuelve a la pantalla de Face ID
-      if (window.faceId && faceId.isToken(pass) && faceId.lock()) return;
+      if (window.faceId && resume && faceId.lock()) return;
+      err.textContent = 'La sesión ha caducado. Vuelve a entrar.';
       err.style.display = 'block';
       document.getElementById('loginInput').value = '';
       document.getElementById('loginInput').focus();
     }
   } catch {
+    document.getElementById('loginScreen').style.display = 'flex';
     err.textContent = 'Error de conexión';
     err.style.display = 'block';
   } finally {
@@ -2457,24 +2525,25 @@ function renderPayments() {
   }).join('');
 }
 
-function logout() {
-  try { sessionStorage.removeItem('dz-admin-pass'); } catch { /* noop */ }
+const sessionChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('dz-session') : null;
+if (sessionChannel) sessionChannel.onmessage = event => {
+  if (event.data === 'logout') {
+    try { sessionStorage.removeItem('dz-active'); sessionStorage.setItem('dz-signed-out', '1'); } catch {}
+    location.reload();
+  }
+};
+
+async function logout() {
+  const response = await fetch('/api/session', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-password': 'session' },
+    body: JSON.stringify({ action: 'logout' })
+  }).catch(() => null);
+  if (!response?.ok) return showToast('No se pudo cerrar la sesión. Inténtalo otra vez.');
+
+  try { sessionStorage.removeItem('dz-active'); sessionStorage.setItem('dz-signed-out', '1'); } catch {}
   adminPass = '';
-  clients = [];
-  paymentsData = [];
-  paymentsLoaded = false;
-  registeredPaymentsData = [];
-  leadsData = []; opportunitiesData = []; projectsData = []; tasksData = [];
-  invoicesData = []; expensesData = []; expenseCategoriesData = []; eventsData = []; activitiesData = [];
-  invoicePdfsData = []; invoicePdfClientFilter = '';
-  document.getElementById('summaryCards').innerHTML = '';
-  document.getElementById('alertBanner').style.display = 'none';
-  document.getElementById('dashboard').style.display = 'none';
-  document.getElementById('loginScreen').style.display = 'flex';
-  document.getElementById('loginInput').value = '';
-  document.getElementById('loginError').style.display = 'none';
-  if (window.faceId) { faceId.refreshLoginButton(); if (faceId.lock()) return; }
-  document.getElementById('loginInput').focus();
+  sessionChannel?.postMessage('logout');
+  location.reload();
 }
 
 // ─── Dashboard ───────────────────────────────────────────────────────────
@@ -2483,19 +2552,20 @@ async function showDashboard() {
   await loadClients();
 }
 
+try { sessionStorage.removeItem('dz-admin-pass'); } catch {}
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 // Focus automático en el campo de contraseña al cargar (si hay Face ID, js/admin-faceid.js enseña su pantalla)
 try {
-  if (!sessionStorage.getItem('dz-admin-pass') && localStorage.getItem('dz-faceid') && window.PublicKeyCredential) {
+  if (!sessionStorage.getItem('dz-active') && localStorage.getItem('dz-faceid') && window.PublicKeyCredential) {
     document.getElementById('loginScreen').style.display = 'none';
   } else document.getElementById('loginInput').focus();
 } catch { document.getElementById('loginInput').focus(); }
 
 // Sesión recordada: al recargar la página vuelve a entrar sola (mientras la pestaña siga abierta)
 try {
-  const saved = sessionStorage.getItem('dz-admin-pass');
+  const saved = sessionStorage.getItem('dz-active');
   if (saved) {
-    document.getElementById('loginInput').value = saved;
-    doLogin({ preventDefault() {} });
+    doLogin({ preventDefault() {} }, true);
   }
 } catch { /* noop */ }
 
@@ -2519,8 +2589,8 @@ async function loadClients() {
 
     if (res.status === 401 || res.status === 503) {
       const msg = res.status === 503
-        ? 'La variable ADMIN_PASSWORD no está configurada en Vercel.'
-        : 'Contraseña incorrecta — ADMIN_PASS en admin.html ≠ ADMIN_PASSWORD en Vercel.';
+        ? 'No se ha podido validar la sesión. Inténtalo más tarde.'
+        : 'Sesión caducada. Vuelve a entrar.';
       document.getElementById('clientGrid').innerHTML = `
         <div style="grid-column:1/-1;text-align:center;padding:60px 20px">
           <p style="font-size:2rem;margin-bottom:12px">🔑</p>
@@ -2630,7 +2700,7 @@ function renderClients() {
     if (c.amount_annual)  plans.push(`${fmtAmt(c.amount_annual)}€/año`);
     if (c.amount_onetime) plans.push(`${fmtAmt(c.amount_onetime)}€ único`);
     const priceStr = plans.join(' · ') || 'Sin importe';
-    const portalUrl = `https://dazenty.com/portal?id=${encodeURIComponent(c.slug)}&t=${encodeURIComponent(c.portal_token || '')}`;
+    const portalUrl = `https://dazenty.com/portal?id=${encodeURIComponent(c.slug)}#t=${encodeURIComponent(c.portal_invite || '')}`;
     const isActive = c.status === 'active';
 
     return `
@@ -4262,6 +4332,7 @@ function openLeadDetail(id) {
   const panel = document.getElementById('leadDetailPanel');
   overlay.style.display = 'flex';
   panel.classList.remove('open');
+  panel.querySelector('button').focus({ preventScroll: true });
   // Doble rAF para que el navegador registre el estado inicial (translateX 100%)
   // antes de aplicar la transición hacia 'open', y así se vea la animación de entrada.
   requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.add('open')));
@@ -5922,9 +5993,21 @@ async function sendTestPush() {
 // Con cualquier modal abierto se bloquea el scroll de la página, y la rueda del
 // ratón sobre el fondo oscuro (fuera del modal) no mueve nada.
 function lockScrollWhileModalOpen() {
-  const overlays = [...document.querySelectorAll('[id$="-overlay"], #leadDetailOverlay')];
-  const update = () => document.documentElement.classList.toggle('modal-open',
-    overlays.some(el => getComputedStyle(el).display !== 'none'));
+  const overlays = [...document.querySelectorAll('[id$="-overlay"], #leadDetailOverlay, #sidebarOverlay')];
+  let position = null;
+  const update = () => {
+    const visible = overlays.some(el => getComputedStyle(el).display !== 'none');
+    document.documentElement.classList.toggle('modal-open', visible);
+    if (visible && position === null) {
+      position = window.scrollY;
+      Object.assign(document.body.style, { position: 'fixed', top: '-' + position + 'px', width: '100%' });
+    } else if (!visible && position !== null) {
+      Object.assign(document.body.style, { position: '', top: '', width: '' });
+      window.scrollTo({ top: position, behavior: 'instant' });
+      position = null;
+    }
+  };
+  window.addEventListener('resize', update);
   const observer = new MutationObserver(update);
   overlays.forEach(el => {
     observer.observe(el, { attributes: true, attributeFilter: ['style', 'class'] });
@@ -6982,6 +7065,10 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     openGlobalSearch();
   }
+  if (e.key === 'Escape' && currentLeadDetailId && !searchOpen && !document.querySelector('dialog[open]')) {
+    closeLeadDetail();
+    return;
+  }
   // Escape cierra primero los modales nuevos (los antiguos gestionan el suyo)
   if (e.key === 'Escape' && !searchOpen) {
     for (const id of ['tpl-overlay', 'recpay-overlay']) {
@@ -7269,9 +7356,9 @@ async function runBackupNow() {
   finally { btn.disabled = false; btn.textContent = old; }
 }
 </script>
-<!-- Vercel Analytics -->
+
 <script src="/js/admin-jobs.js?v=20261215"></script>
-<script src="/js/admin-faceid.js?v=20261203"></script>
-<script defer src="/_vercel/insights/script.js"></script>
+<script src="/js/admin-faceid.js?v=20261221"></script>
+
 </body>
 </html>

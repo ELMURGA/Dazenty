@@ -1,3 +1,4 @@
+import { createSessionToken } from '../lib/passkey.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createFakeSupabase, FAKE_HOST } from './helpers/fake-supabase.js';
@@ -5,7 +6,7 @@ import { createFakeSupabase, FAKE_HOST } from './helpers/fake-supabase.js';
 const TOKEN = 'isla-test-token-0123456789-abcdefgh';
 process.env.SUPABASE_URL = `https://${FAKE_HOST}`;
 process.env.SUPABASE_SERVICE_KEY = 'service-key';
-process.env.ADMIN_PASSWORD = 'secret-pass';
+process.env.ADMIN_SESSION_SECRET = crypto.randomUUID();
 process.env.ISLA_TASKS_TOKEN = TOKEN;
 
 const fake = createFakeSupabase(['tasks', 'activities']);
@@ -83,7 +84,7 @@ test('it cannot delete, and a wrong token gets nothing', async () => {
 test('the admin password keeps working as before', async () => {
   fake.reset();
   fake.db.tasks.push(row({}));
-  const res = await call({ headers: { 'x-admin-password': 'secret-pass' } });
+  const res = await call({ headers: { 'x-admin-password': createSessionToken(process.env.ADMIN_SESSION_SECRET).token } });
   assert.equal(res.code, 200);
   assert.equal(res.body[0].description, 'privado');
 });

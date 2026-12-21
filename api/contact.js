@@ -6,18 +6,13 @@ export default async function handler(req, res) {
         return res.status(405).json({ error: 'Method not allowed' });
     }
 
-    const { name, email, service, message, website, ts } = req.body ?? {};
-
-    // Anti-bot: campo honeypot relleno = bot. Respondemos éxito falso para no delatarlo.
-    if (website) {
-        return res.status(200).json({ ok: true });
+    const { name: rawName, email: address, service = '', message: text, website, requestId } = req.body ?? {};
+    if (website || [rawName, address, text, service].some(v => typeof v !== 'string')) {
+        return res.status(400).json({ error: 'Revisa los campos del formulario.' });
     }
-
-    // Anti-bot: envíos más rápidos que el tiempo humano mínimo de relleno = bot
-    const elapsed = Date.now() - Number(ts);
-    if (!ts || !Number.isFinite(elapsed) || elapsed < 3000) {
-        return res.status(200).json({ ok: true });
-    }
+    const name = rawName.trim();
+    const email = address.trim();
+    const message = text.trim();
 
     // Validación básica
     if (!name || !email || !message) {
@@ -50,7 +45,9 @@ export default async function handler(req, res) {
     try {
         const response = await fetch('https://api.resend.com/emails', {
             method: 'POST',
+            signal: AbortSignal.timeout(10000),
             headers: {
+                ...(/^[a-f0-9-]{36}$/i.test(requestId) ? { 'Idempotency-Key': 'contact-' + requestId } : {}),
                 'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
                 'Content-Type': 'application/json',
             },
@@ -70,15 +67,14 @@ export default async function handler(req, res) {
             }),
         });
 
-        if (!response.ok) {
-            const err = await response.json().catch(() => ({}));
-            console.error('Resend error:', err);
+        if (!response.ok || !(await response.json().catch(() => null))?.id) {
+            console.error('Fallo de entrega de contacto', response.status);
             return res.status(502).json({ error: 'Error al enviar el email' });
         }
 
         return res.status(200).json({ ok: true });
     } catch (err) {
-        console.error('contact handler error:', err);
+        console.error('Fallo de conexión con correo');
         return res.status(500).json({ error: 'Error interno del servidor' });
     }
 }

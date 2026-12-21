@@ -1,3 +1,4 @@
+import { createSessionToken } from '../../lib/passkey.js';
 // Supabase de mentira, en memoria, para probar los endpoints reales sin red.
 // Lo usan los tests y tools/admin-mock-server.mjs. Soporta lo que usan los endpoints:
 // filtros eq/neq/in/is/lt/lte/gt/gte/ilike (y su negación con "not."), or=(...), order,
@@ -7,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 
 export const FAKE_HOST = 'fake.supabase.test';
 
-const UNIQUE = { clients: ['slug'], message_templates: ['name'], domains: ['domain'] };
+const UNIQUE = { app_settings: ['key'], clients: ['slug'], message_templates: ['name'], domains: ['domain'] };
 
 function splitTop(str) {
   const parts = [];
@@ -102,7 +103,7 @@ const jr = (status, body) => new Response(body === null ? null : JSON.stringify(
 
 // Crea la base de datos de mentira. Devuelve { db, storage, install, reset, calls }.
 export function createFakeSupabase(tables) {
-  const db = Object.fromEntries(tables.map(t => [t, []]));
+  const db = Object.fromEntries([...tables, 'app_settings'].map(t => [t, []]));
   const storage = {}; // bucket → { nombre: contenido }
   const calls = [];
   const realFetch = globalThis.fetch;
@@ -205,7 +206,7 @@ export function createFakeSupabase(tables) {
 }
 
 // Llama a un handler de /api como lo haría Vercel y devuelve { code, body }
-export async function callHandler(handler, { method = 'GET', query = {}, body, headers = { 'x-admin-password': 'secret-pass' } } = {}) {
+export async function callHandler(handler, { method = 'GET', query = {}, body, headers = { 'x-admin-password': createSessionToken(process.env.ADMIN_SESSION_SECRET).token } } = {}) {
   const res = {
     code: 200, body: undefined, headers: {},
     setHeader(k, v) { this.headers[k] = v; }, status(c) { this.code = c; return this; },

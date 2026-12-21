@@ -71,7 +71,7 @@
       transition: border-color 0.2s;
       width: 100%;
     }
-    input::placeholder, textarea::placeholder { color: rgba(255,255,255,0.2); }
+    input::placeholder, textarea::placeholder { color: rgba(255,255,255,0.6); }
     input:focus, textarea:focus { border-color: #d97762; }
     textarea { resize: vertical; min-height: 90px; }
 
@@ -107,6 +107,9 @@
     @keyframes spin { to { transform: rotate(360deg); } }
       /* Foco visible al navegar con teclado */
     :focus-visible { outline: 2px solid #d97762; outline-offset: 2px; }
+  </style>
+  <style>
+    body .text-gray-500, body .text-gray-600, body .text-gray-700 { color: #a1a1aa; }
   </style>
 </head>
 <body class="bg-brand-dark text-white overflow-x-hidden antialiased">
@@ -354,33 +357,34 @@
       <div class="flex flex-col sm:flex-row gap-3" id="docsLinks"></div>
     </div>
 
-    <!-- FORMULARIO DE DATOS DEL CLIENTE -->
+    <button type="button" class="text-sm underline" onclick="closePortal()">Cerrar sesión del portal</button>
     <div class="bg-brand-gray border border-white/5 rounded-2xl p-7 fade-up fade-up-4">
       <p class="text-xs font-semibold text-brand-blue uppercase tracking-widest mb-2">Tus datos</p>
       <h2 class="font-display text-xl font-bold mb-1">Tus datos de contacto</h2>
       <p class="text-gray-500 text-sm mb-7">Solo los usamos para enviarte la confirmación del servicio y poder contactarte si lo necesitamos.</p>
 
-      <div id="clientFormWrapper">
+      <form id="clientFormWrapper" onsubmit="event.preventDefault(); submitForm()">
         <div class="grid sm:grid-cols-2 gap-4 mb-4">
           <div>
-            <label class="block text-xs text-gray-500 uppercase tracking-wider mb-2">Nombre completo *</label>
-            <input type="text" id="f-name" placeholder="Juan García" autocomplete="name">
+            <label for="f-name" class="block text-xs text-gray-500 uppercase tracking-wider mb-2">Nombre completo *</label>
+            <input type="text" id="f-name" maxlength="200" required placeholder="Juan García" autocomplete="name">
           </div>
           <div>
-            <label class="block text-xs text-gray-500 uppercase tracking-wider mb-2">Empresa / Negocio</label>
-            <input type="text" id="f-company" placeholder="Mi Empresa SL" autocomplete="organization">
+            <label for="f-company" class="block text-xs text-gray-500 uppercase tracking-wider mb-2">Empresa / Negocio</label>
+            <input type="text" id="f-company" maxlength="200" placeholder="Mi Empresa SL" autocomplete="organization">
           </div>
           <div>
-            <label class="block text-xs text-gray-500 uppercase tracking-wider mb-2">Teléfono</label>
-            <input type="tel" id="f-phone" placeholder="+34 600 000 000" autocomplete="tel">
+            <label for="f-phone" class="block text-xs text-gray-500 uppercase tracking-wider mb-2">Teléfono</label>
+            <input type="tel" id="f-phone" maxlength="50" placeholder="+34 600 000 000" autocomplete="tel">
           </div>
           <div>
-            <label class="block text-xs text-gray-500 uppercase tracking-wider mb-2">Correo electrónico *</label>
-            <input type="email" id="f-email" placeholder="contacto@miempresa.com" autocomplete="email">
+            <label for="f-email" class="block text-xs text-gray-500 uppercase tracking-wider mb-2">Correo electrónico *</label>
+            <input type="email" id="f-email" maxlength="200" required placeholder="contacto@miempresa.com" autocomplete="email">
           </div>
         </div>
 
-        <button onclick="submitForm()" id="submitBtn"
+        <p role="alert" id="submitError"></p>
+        <button type="submit" id="submitBtn"
           class="group inline-flex items-center gap-2 border border-white/10 text-white font-display font-semibold text-sm rounded-xl px-6 py-3.5 hover:border-brand-blue hover:text-brand-blue transition-all">
           <span>Enviar información</span>
           <svg class="w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -391,12 +395,12 @@
           <svg class="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
           </svg>
-          Tus datos están 100% seguros con nosotros y nunca serán compartidos con terceros.
+          Consulta nuestra <a href="/html/privacidad" class="underline">política de privacidad</a>.
         </p>
-      </div>
+      </form>
 
       <!-- Mensaje de éxito -->
-      <div id="formSuccess" class="text-center py-8" style="display:none">
+      <div id="formSuccess" role="status" class="text-center py-8" style="display:none">
         <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-green-500/10 mb-4">
           <svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
@@ -470,20 +474,21 @@ const WA_NUMBER = '34624903256';
 // ─── Estado ─────────────────────────────────────────────────────────────────
 let clientData = null;
 
-// ─── Token secreto del portal ────────────────────────────────────────────────
-// El enlace del cliente es portal?id=<slug>&t=<token>. El token se recuerda en este
-// navegador para que la vuelta desde Stripe (que solo trae el slug) siga funcionando.
-function portalToken(slug) {
-  const fromUrl = new URLSearchParams(window.location.search).get('t');
-  const key = `dz_portal_t:${slug}`;
-  try {
-    if (fromUrl) { localStorage.setItem(key, fromUrl); return fromUrl; }
-    return localStorage.getItem(key) || '';
-  } catch { return fromUrl || ''; }
+function portalQuery(slug) {
+  return 'slug=' + encodeURIComponent(slug);
 }
 
-function portalQuery(slug) {
-  return `slug=${encodeURIComponent(slug)}&t=${encodeURIComponent(portalToken(slug))}`;
+const portalChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('dz-portal') : null;
+if (portalChannel) portalChannel.onmessage = event => {
+  if (event.data === 'logout') location.replace('/portal');
+};
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+
+async function closePortal() {
+  const response = await fetch('/api/session', { method: 'POST', headers: { 'x-portal-request': '1' } }).catch(() => null);
+  if (!response?.ok) return alert('No se pudo cerrar el portal. Revisa la conexión y vuelve a intentarlo.');
+  portalChannel?.postMessage('logout');
+  location.replace('/portal');
 }
 
 // ─── Inicialización ──────────────────────────────────────────────────────────
@@ -494,7 +499,19 @@ async function init() {
   if (!slug) { showError(); return; }
 
   try {
-    const res = await fetch(`/api/clients?${portalQuery(slug)}`);
+    const url = new URL(location.href);
+    const access = new URLSearchParams(url.hash.slice(1)).get('t') || url.searchParams.get('t');
+    url.searchParams.delete('t');
+    url.hash = '';
+    history.replaceState(null, '', url);
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('dz_portal_t:')) localStorage.removeItem(key);
+      }
+    } catch {}
+    const res = await fetch('/api/clients?' + portalQuery(slug), {
+      headers: access ? { 'x-portal-access': access } : {}
+    });
     if (!res.ok) { showError(); return; }
     clientData = await res.json();
     renderPortal(clientData);
@@ -771,8 +788,8 @@ async function confirmCancel() {
     window.va && window.va('event', { name: 'Cancel Subscription', data: { slug } });
     const res  = await fetch('/api/stripe-cancel', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug, token: portalToken(slug) }),
+      headers: { 'Content-Type': 'application/json', 'x-portal-request': '1' },
+      body: JSON.stringify({ slug }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Error al cancelar');
@@ -791,7 +808,11 @@ async function confirmCancel() {
 }
 
 // ─── Formulario cliente ──────────────────────────────────────────────────────
+let submissionId;
+document.getElementById('clientFormWrapper').addEventListener('input', () => { submissionId = null; });
 async function submitForm() {
+  const error = document.getElementById('submitError');
+  error.textContent = '';
   const name    = document.getElementById('f-name').value.trim();
   const company = document.getElementById('f-company').value.trim();
   const phone   = document.getElementById('f-phone').value.trim();
@@ -807,27 +828,33 @@ async function submitForm() {
   }
 
   const btn = document.getElementById('submitBtn');
+  if (btn.disabled) return;
   btn.disabled = true;
   btn.querySelector('span').textContent = 'Enviando…';
 
   try {
     const slug = new URLSearchParams(window.location.search).get('id');
-    await fetch('/api/client-submit', {
+    const response = await fetch('/api/client-submit', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug, token: portalToken(slug), name, company, phone, email }),
+      headers: { 'Content-Type': 'application/json', 'x-portal-request': '1' },
+      body: JSON.stringify({ slug, requestId: submissionId ||= crypto.randomUUID(), name, company, phone, email }),
     });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result?.ok) {
+      error.textContent = result?.error || 'No se pudo confirmar el envío. Inténtalo otra vez.';
+      throw new Error('Envío pendiente');
+    }
     document.getElementById('clientFormWrapper').style.display = 'none';
     document.getElementById('formSuccess').style.display = 'block';
   } catch (err) {
     console.error(err);
     btn.disabled = false;
     btn.querySelector('span').textContent = 'Enviar información';
-    alert('Error al enviar. Inténtalo de nuevo o contacta por WhatsApp.');
+    error.textContent ||= 'Revisa tu conexión y vuelve a intentarlo.';
   }
 }
 </script>
-<!-- Vercel Analytics -->
-<script defer src="/_vercel/insights/script.js"></script>
+
+
 </body>
 </html>

@@ -11,10 +11,10 @@ export default async function handler(req, res) {
 
   if (!SB_URL || !SB_KEY) return res.status(500).json({ error: 'Configuración incompleta' });
 
-  const { slug, t, type } = req.query;
+  const { slug, type } = req.query;
   if (!['proposal', 'invoice'].includes(type)) return res.status(400).json({ error: 'Parámetro type inválido' });
 
-  const { client, status, error } = await loadPortalClient(slug, t, 'pdf_proposal_url,pdf_invoice_url');
+  const { client, status, error } = await loadPortalClient(slug, req, 'pdf_proposal_url,pdf_invoice_url');
   if (!client) return res.status(status).json({ error });
 
   const storedValue = type === 'proposal' ? client.pdf_proposal_url : client.pdf_invoice_url;

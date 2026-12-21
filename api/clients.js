@@ -6,10 +6,10 @@
 // PUT  /api/clients?id=xxx     → actualizar cliente (ADMIN)
 // DELETE /api/clients?id=xxx   → eliminar cliente (ADMIN)
 //
-// Auth admin: header  x-admin-password: <ADMIN_PASSWORD env var>
+// Auth admin: sesión firmada de administración
 // ==========================================================
 
-import { adminAuthError, loadPortalClient, sbSelect } from '../lib/db.js';
+import { adminAuthError, portalInvite, portalCookie, loadPortalClient, sbSelect } from '../lib/db.js';
 import { portalDomains } from '../lib/domain-rules.js';
 
 const SB_URL  = process.env.SUPABASE_URL;
@@ -28,7 +28,11 @@ const sbHeaders = {
   'Prefer': 'return=representation',
 };
 
-// Convierte "nombre cliente" → "nombre-cliente"
+function adminClient({ portal_token, ...client }) {
+  return { ...client, portal_invite: portalInvite(client.slug, portal_token) };
+}
+
+// Convierte "nombre cliente"  → "nombre-cliente"
 function toSlug(name) {
   return name
     .toLowerCase()
@@ -60,7 +64,7 @@ export default async function handler(req, res) {
   Object.entries(CORS).forEach(([k, v]) => res.setHeader(k, v));
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const { slug, id, t } = req.query;
+  const { slug, id } = req.query;
 
   // ── GET ?slug=xxx  (público — portal del cliente) ─────────────────────────
   if (req.method === 'GET' && slug) {
@@ -74,7 +78,7 @@ export default async function handler(req, res) {
         'stripe_subscription_id','stripe_subscription_status','stripe_current_period_end',
       ].join(',');
 
-      const { client, status, error } = await loadPortalClient(slug, t, fields);
+      const { client, status, error } = await loadPortalClient(slug, req, fields);
       if (!client) return res.status(status).json({ error });
 
       // El portal solo necesita saber si existen; los identificadores internos no salen
@@ -88,6 +92,7 @@ export default async function handler(req, res) {
         const rows = await sbSelect('domains', `client_id=eq.${encodeURIComponent(client.id)}&select=domain,expires_at,notify_client`);
         portal.domains = portalDomains(rows, new Date().toISOString().slice(0, 10));
       } catch { /* sin migración 021 */ }
+      if (req.headers['x-portal-access']) res.setHeader('Set-Cookie', portalCookie(slug, portal_token));
       return res.json(portal);
     } catch (err) {
       console.error('[clients GET slug]', err);
@@ -110,20 +115,20 @@ export default async function handler(req, res) {
         { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } }
       );
       if (!r.ok) {
-        const errBody = await r.text();
-        console.error('[clients GET admin]', r.status, errBody.slice(0, 300));
-        return res.status(502).json({ error: `Supabase error ${r.status}` });
+        console.error('[clients GET admin]', r.status);
+        return res.status(502).json({ error: 'No se pudieron leer los clientes' });
       }
-      return res.json(await r.json());
+      return res.json((await r.json()).map(adminClient));
     } catch (err) {
       console.error('[clients GET admin]', err);
-      return res.status(503).json({ error: 'No se pudo conectar con Supabase. El proyecto puede estar pausado (plan gratuito). Ve a supabase.com y reactívalo.', detail: err.message });
+      return res.status(503).json({ error: 'Servicio temporalmente no disponible' });
     }
   }
 
   // ── POST crear (admin) ─────────────────────────────────────────────────────
   if (req.method === 'POST') {
     const body = { ...req.body };
+    delete body.portal_invite;
     delete body.portal_token; // lo genera siempre la base de datos
 
     if (!body.client_name) {
@@ -145,16 +150,17 @@ export default async function handler(req, res) {
       if (err?.code === '23505') {
         return res.status(409).json({ error: `El slug "${body.slug}" ya existe. Usa uno diferente.` });
       }
-      return res.status(r.status).json(err);
+      return res.status(r.status).json({ error: 'No se pudo crear el cliente' });
     }
     const created = await r.json();
-    return res.status(201).json(Array.isArray(created) ? created[0] : created);
+    return res.status(201).json(adminClient(Array.isArray(created) ? created[0] : created));
   }
 
   // ── PUT actualizar (admin) ─────────────────────────────────────────────────
   if (req.method === 'PUT') {
     if (!id) return res.status(400).json({ error: 'Parámetro id requerido' });
     const body = { ...req.body, updated_at: new Date().toISOString() };
+    delete body.portal_invite;
     delete body.portal_token;
     delete body.id;
     body.service_tags = normalizeTags(body.service_tags);
@@ -164,16 +170,18 @@ export default async function handler(req, res) {
       headers: sbHeaders,
       body: JSON.stringify(body),
     });
-    return res.json(await r.json());
+    if (!r.ok) return res.status(502).json({ error: 'No se pudo guardar el cliente' });
+    return res.json((await r.json()).map(adminClient));
   }
 
   // ── DELETE eliminar (admin) ────────────────────────────────────────────────
   if (req.method === 'DELETE') {
     if (!id) return res.status(400).json({ error: 'Parámetro id requerido' });
-    await fetch(`${SB_URL}/rest/v1/clients?id=eq.${encodeURIComponent(id)}`, {
+    const removed = await fetch(`${SB_URL}/rest/v1/clients?id=eq.${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
     });
+    if (!removed.ok) return res.status(502).json({ error: 'No se pudo eliminar el cliente' });
     return res.status(204).end();
   }
 

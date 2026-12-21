@@ -71,7 +71,16 @@ if (navToggle && mobileNav) {
     }
     if (mnavToggle) mnavToggle.addEventListener('click', () => setMnav(mnavToggle.getAttribute('aria-expanded') !== 'true'));
 
+    let savedY = 0;
+    const background = [...document.body.children].filter(el =>
+        !el.contains(navToggle) && el !== mobileNav && !el.inert && !el.matches('script,style'));
     function closeMobileNav() {
+        if (!mobileNav.classList.contains('is-open')) return;
+        background.forEach(el => { el.inert = false; });
+        Object.assign(document.body.style, { position: '', top: '', width: '' });
+        window.scrollTo({ top: savedY, behavior: 'instant' });
+        navToggle.focus({ preventScroll: true });
+        navToggle.setAttribute('aria-label', 'Abrir menú');
         setMnav(false);
         navToggle.classList.remove('is-active');
         navToggle.setAttribute('aria-expanded', 'false');
@@ -79,6 +88,10 @@ if (navToggle && mobileNav) {
         document.body.classList.remove('nav-open');
     }
     function openMobileNav() {
+        savedY = window.scrollY;
+        Object.assign(document.body.style, { position: 'fixed', top: '-' + savedY + 'px', width: '100%' });
+        background.forEach(el => { el.inert = true; });
+        navToggle.setAttribute('aria-label', 'Cerrar menú');
         navToggle.classList.add('is-active');
         navToggle.setAttribute('aria-expanded', 'true');
         mobileNav.classList.add('is-open');
@@ -98,7 +111,15 @@ if (navToggle && mobileNav) {
 
     // Cerrar con Escape
     document.addEventListener('keydown', (e) => {
+        if (!mobileNav.classList.contains('is-open')) return;
         if (e.key === 'Escape') closeMobileNav();
+        if (e.key === 'Tab') {
+            const items = [navToggle, ...mobileNav.querySelectorAll('a,button')].filter(el =>
+                !el.closest('.mnav-sub:not(.is-open)') && el.getClientRects().length);
+            const index = items.indexOf(document.activeElement);
+            e.preventDefault();
+            items[(index + (e.shiftKey ? -1 : 1) + items.length) % items.length].focus();
+        }
     });
 
     // Si se pasa a escritorio con el menú abierto, cerrarlo
@@ -154,10 +175,8 @@ if (contactForm) {
         message.value = `Hola, he usado el auditor de Dazenty para ${auditorHost} y me gustaría pedir presupuesto para corregir los fallos del informe.`;
     }
 
-    // Anti-bot: marca timestamp de carga; el servidor rechaza envíos demasiado rápidos
-    const tsField = contactForm.querySelector('[name="ts"]');
-    if (tsField) tsField.value = Date.now();
-
+    let requestId;
+    contactForm.addEventListener('input', () => { requestId = null; });
     // iOS FIX: el teclado virtual hace que Safari salte al top cuando el body
     // tiene overflow:hidden (que Lenis aplica). Solución: guardar la posición
     // en touchstart (antes de que el teclado abra), parar Lenis, y restaurar
@@ -209,6 +228,9 @@ if (contactForm) {
         e.stopPropagation();
 
         const submitBtn  = contactForm.querySelector('button[type="submit"]');
+        if (submitBtn.disabled) return;
+        const feedback = document.getElementById('contact-feedback');
+        feedback.textContent = '';
         const origText   = submitBtn.textContent;
         submitBtn.disabled    = true;
         submitBtn.textContent = 'Enviando...';
@@ -219,7 +241,7 @@ if (contactForm) {
             service: contactForm.querySelector('[name="service"]').value,
             message: contactForm.querySelector('[name="message"]').value.trim(),
             website: contactForm.querySelector('[name="website"]').value,
-            ts:      contactForm.querySelector('[name="ts"]').value,
+            requestId: requestId ||= globalThis.crypto?.randomUUID?.(),
         };
 
         try {
@@ -229,7 +251,10 @@ if (contactForm) {
                 headers: { 'Content-Type': 'application/json' }
             });
 
-            if (res.ok) {
+            const result = await res.json().catch(() => null);
+            if (res.ok && result?.ok === true) {
+                requestId = null;
+                feedback.textContent = 'Hemos recibido tu solicitud.';
                 window.va && window.va('event', { name: 'Contact Form Submitted', data: { service: payload.service, ...(auditorHost ? { source: 'auditor' } : {}) } });
                 contactForm.reset();
                 submitBtn.textContent = '✓ Mensaje enviado. ¡Gracias!';
@@ -240,9 +265,13 @@ if (contactForm) {
                     submitBtn.disabled     = false;
                 }, 5000);
             } else {
+                feedback.textContent = res.status === 429 ? 'Espera un poco antes de volver a enviar.'
+                    : res.status === 400 ? 'Revisa el nombre, el correo y el mensaje.'
+                    : 'No hemos podido confirmar el envío. Vuelve a intentarlo.';
                 throw new Error('server_error');
             }
         } catch {
+            feedback.textContent ||= 'Comprueba tu conexión e inténtalo de nuevo.';
             submitBtn.textContent = 'Hubo un error. Inténtalo de nuevo';
             submitBtn.disabled    = false;
             setTimeout(() => { submitBtn.textContent = origText; }, 4000);

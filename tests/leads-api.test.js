@@ -1,3 +1,4 @@
+import { createSessionToken } from '../lib/passkey.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -5,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 // Variables que lib/db.js lee al importarse
 process.env.SUPABASE_URL = 'https://fake.supabase.test';
 process.env.SUPABASE_SERVICE_KEY = 'service-key';
-process.env.ADMIN_PASSWORD = 'secret-pass';
+process.env.ADMIN_SESSION_SECRET = crypto.randomUUID();
 process.env.N8N_WEBHOOK_SECRET = 'n8n-secret';
 
 // ── PostgREST de mentira, en memoria: solo lo que usan los endpoints probados ──
@@ -41,6 +42,7 @@ globalThis.fetch = async (url, init = {}) => {
   const table = u.pathname.replace('/rest/v1/', '');
   const method = init.method || 'GET';
   const body = init.body ? JSON.parse(init.body) : null;
+  if (table === 'app_settings') return json(200, []);
   if (method === 'GET') return json(200, filter(table, u.searchParams));
   if (method === 'POST') {
     if (table === 'clients' && db.clients.some(c => c.slug === body.slug)) return json(409, { code: '23505', message: 'duplicate' });
@@ -72,7 +74,7 @@ async function call(handler, { method = 'GET', query = {}, body } = {}) {
     setHeader() {}, status(c) { this.code = c; return this; },
     json(b) { this.body = b; return this; }, end() { return this; },
   };
-  await handler({ method, query, body, headers: { 'x-admin-password': 'secret-pass' }, socket: {} }, res);
+  await handler({ method, query, body, headers: { 'x-admin-password': createSessionToken(process.env.ADMIN_SESSION_SECRET).token }, socket: {} }, res);
   return res;
 }
 const addLead = (over = {}) => {

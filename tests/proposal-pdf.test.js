@@ -4,7 +4,7 @@ import { createFakeSupabase, callHandler as call } from './helpers/fake-supabase
 
 process.env.SUPABASE_URL = 'https://fake.supabase.test';
 process.env.SUPABASE_SERVICE_KEY = 'service-key';
-process.env.ADMIN_PASSWORD = 'secret-pass';
+process.env.ADMIN_SESSION_SECRET = crypto.randomUUID();
 
 const fake = createFakeSupabase(['leads', 'clients', 'proposals', 'activities']);
 fake.install();

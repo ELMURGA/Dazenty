@@ -747,27 +747,24 @@ input, textarea, select {
     z-index: 2;
 }
 /* Controles: Dots de Progreso tipo Carpama (Píldora activa) */
+#reviews-dots { gap: 0; }
 .review-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.2);
-    border: none;
-    cursor: pointer;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    min-height: 36px;
+    background: transparent;
+    border: 0;
     padding: 0;
-    transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-    min-height: unset;
-    position: relative;
 }
 .review-dot::before {
     content: '';
-    position: absolute;
-    inset: -18px -4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: #999;
 }
-.review-dot.active {
-    width: 24px;
-    background: #d97762; /* Color brand-orange/blue */
-}
+.review-dot.active::before { width: 20px; background: #d97762; }
 /* Momentum scroll en contenedores scrollables (iOS) */
 .overflow-y-auto, .overflow-x-auto, [class*="overflow-y-scroll"] {
     -webkit-overflow-scrolling: touch;
@@ -1184,4 +1181,15 @@ html {
         text-align: center;
         padding: 0.625rem 1rem;
     }
+}
+
+body .text-gray-500, body .text-gray-600 { color: #a1a1aa; }
+body .text-gray-700 { color: #9696a0; }
+body .process-step > .text-6xl { color: #c28f82; }
+main p a, section p a, section li a { text-decoration: underline; text-underline-offset: 3px; }
+.cookie-banner__btn--reject { color: white; border: 1px solid #d97762; }
+@media (max-width: 640px) {
+  body:has(.cookie-banner:not(.is-hiding)) #inicio { padding-bottom: 12rem; }
+  .cookie-banner { padding: 0 12px max(12px, env(safe-area-inset-bottom)); }
+  .cookie-banner__inner { padding: 14px; gap: 12px; }
 }

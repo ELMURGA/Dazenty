@@ -4,7 +4,7 @@
 //                              meses pagados, total facturado, último pago
 //                              y próximo cobro (datos reales leídos de Stripe)
 //
-// Auth admin: header  x-admin-password: <ADMIN_PASSWORD env var>
+// Auth admin: sesión firmada de administración
 // ==========================================================
 
 import { adminAuthError } from '../lib/db.js';

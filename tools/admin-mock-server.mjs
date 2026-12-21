@@ -8,20 +8,36 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, scryptSync } from 'node:crypto';
 import { createFakeSupabase } from '../tests/helpers/fake-supabase.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT) || 4180;
 process.env.SUPABASE_URL = 'https://fake.supabase.test';
 process.env.SUPABASE_SERVICE_KEY = 'service-key';
-process.env.ADMIN_PASSWORD = 'secret-pass';
+process.env.ADMIN_PASSWORD_HASH = 'preview:' + scryptSync('secret-pass', 'preview', 64,
+  { N: 131072, r: 8, p: 1, maxmem: 192 * 1024 ** 2 }).toString('base64url');
+process.env.ADMIN_SESSION_SECRET = randomUUID();
+process.env.RESEND_API_KEY = 'simulated';
+process.env.ADMIN_OTP_EMAIL = 'admin@example.invalid';
 process.env.N8N_WEBHOOK_SECRET = 'n8n-secret';
 
 const fake = createFakeSupabase(['leads', 'clients', 'opportunities', 'activities', 'payments', 'invoices', 'projects', 'tasks',
   'expenses', 'events', 'push_subscriptions', 'app_settings', 'story_days', 'push_log', 'contacts', 'documents', 'invoice_pdfs',
   'receivables', 'proposals', 'message_templates', 'domains']);
 fake.install();
+const storageFetch = globalThis.fetch;
+let previewCode;
+globalThis.fetch = async (url, init) => {
+  const host = new URL(url).hostname;
+  if (host === 'fake.supabase.test') return storageFetch(url, init);
+  if (host === 'api.resend.com') {
+    const mail = JSON.parse(init.body);
+    if (mail.text) previewCode = mail.text.match(/\d{6}/)?.[0];
+    return Response.json({ id: randomUUID() });
+  }
+  throw new Error('Servicio externo desactivado en la vista previa');
+};
 const { db } = fake;
 
 const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
@@ -51,6 +67,8 @@ const camu = { id: randomUUID(), slug: 'almacenes-camu', client_name: 'Almacenes
 const perez = { id: randomUUID(), slug: 'asesoria-perez', client_name: 'Asesoría Pérez', client_contact_name: 'Marta Pérez', client_contact_phone: '+34 611 222 333', status: 'active', portal_token: 'y', service_tags: [] };
 const shafiq = { id: randomUUID(), slug: 'muhammad-shafiq', client_name: 'Muhammad Shafiq', status: 'active', portal_token: 'z', service_tags: [] };
 db.clients.push(camu, perez, shafiq);
+db.clients.push({ id: randomUUID(), slug: 'demo', client_name: 'Ejemplo', company_name: 'Estudio Demo',
+  status: 'active', portal_token: 'demo', service_name: 'Diseño web', service_tags: [] });
 
 db.receivables.push(
   { id: randomUUID(), client_id: camu.id, concept: 'Segunda parte de la web', amount: 200, due_date: day(0), status: 'pendiente', installment: 'segunda_mitad', created_at: ts(-3) },
@@ -101,9 +119,20 @@ db.activities.push({ id: randomUUID(), entity_type: 'lead', entity_id: db.leads[
 db.app_settings.push({ key: 'story_links', value: [{ title: 'Calendario Dazenty', url: 'https://claude.ai/artifact/BqHAt66wA41GDhU88hD3Jd' }] });
 for (const n of [0, -1, -2]) db.story_days.push({ story_date: day(n) });
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.xml': 'application/xml' };
 http.createServer(async (req, res) => {
+  res.setHeader('Content-Security-Policy', "connect-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; form-action 'self'");
+  res.setHeader('Cache-Control', 'no-store');
   const u = new URL(req.url, `http://localhost:${PORT}`);
+  if (u.pathname === '/demo-crm') {
+    // Solo en el simulador, que genera su propia clave al arrancar.
+    const { createSessionToken } = await import('../lib/passkey.js');
+    const { token } = createSessionToken(process.env.ADMIN_SESSION_SECRET);
+    res.setHeader('Set-Cookie', 'dz_admin=' + token + '; HttpOnly; Secure; SameSite=Strict; Path=/api');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end('<script>sessionStorage.setItem("dz-active","1");location.replace("/admin#leads")</script>');
+    return;
+  }
   // Hace de Storage: sirve los PDF que el panel abre con la URL firmada
   if (u.pathname.startsWith('/__storage/')) {
     const [bucket, ...rest] = decodeURIComponent(u.pathname.slice('/__storage/'.length)).replace(/^upload\//, '').split('/');
@@ -128,7 +157,7 @@ http.createServer(async (req, res) => {
       const out = {
         statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; }, getHeader() {},
         status(c) { this.statusCode = c; return this; },
-        json(b) { res.writeHead(this.statusCode, { ...this.headers, 'content-type': 'application/json' }); res.end(JSON.stringify(b).replaceAll('https://fake.supabase.test/storage/v1/object/sign/', `http://localhost:${PORT}/__storage/`).replaceAll('https://fake.supabase.test/storage/v1/object/upload/sign/', `http://localhost:${PORT}/__storage/upload/`)); return this; },
+        json(b) { if (b?.challenge) b.previewCode = previewCode; res.writeHead(this.statusCode, { ...this.headers, 'content-type': 'application/json' }); res.end(JSON.stringify(b).replaceAll('https://fake.supabase.test/storage/v1/object/sign/', `http://localhost:${PORT}/__storage/`).replaceAll('https://fake.supabase.test/storage/v1/object/upload/sign/', `http://localhost:${PORT}/__storage/upload/`)); return this; },
         end(b) { res.writeHead(this.statusCode, this.headers); res.end(b); return this; },
       };
       await mod.default({ method: req.method, query: Object.fromEntries(u.searchParams), body, headers: req.headers, socket: req.socket, url: req.url }, out);
@@ -138,9 +167,17 @@ http.createServer(async (req, res) => {
     }
     return;
   }
-  const file = u.pathname === '/admin' ? '/admin.html' : u.pathname;
+  const route = u.pathname.replace(/\/$/, '');
+  const file = !route ? '/index.html' : route === '/servicios' ? '/servicios/index.html'
+    : path.extname(route) ? route : route + '.html';
+  if (!/^\/(?:[\w-]+\.html|(?:html|servicios)\/[\w-]+\.html|(?:img|css|fonts|js|proyectos)\/[\w./-]+|manifest(?:-admin)?\.json|sw-admin\.js|favicon\.webp|robots\.txt|sitemap\.xml)$/.test(file)) {
+    res.writeHead(404); res.end(); return;
+  }
   const full = path.join(ROOT, path.normalize(file));
-  if (!full.startsWith(ROOT) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) { res.writeHead(404); res.end('no'); return; }
+  if (!full.startsWith(ROOT) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) { res.writeHead(404, { 'content-type': 'text/html' }); fs.createReadStream(path.join(ROOT, '404.html')).pipe(res); return; }
   res.writeHead(200, { 'content-type': MIME[path.extname(full)] || 'application/octet-stream' });
-  fs.createReadStream(full).pipe(res);
-}).listen(PORT, () => console.log(`Panel de pruebas (datos falsos) en http://localhost:${PORT}/admin  ·  contraseña: secret-pass`));
+  if (file.endsWith('.html')) {
+    const html = fs.readFileSync(full, 'utf8').replaceAll('https://dazenty.com/portal?id=', '/portal?id=');
+    res.end(html);
+  } else fs.createReadStream(full).pipe(res);
+}).listen(PORT, '127.0.0.1', () => console.log(`Panel de pruebas (datos falsos) en http://localhost:${PORT}/admin  ·  contraseña: secret-pass`));

@@ -61,7 +61,8 @@ Configurar en **Vercel → Settings → Environment Variables**:
 |---|---|
 | `SUPABASE_URL` | URL del proyecto de Supabase |
 | `SUPABASE_SERVICE_KEY` | Clave `service_role` de Supabase |
-| `ADMIN_PASSWORD` | Contraseña de acceso al panel `/admin` |
+| `ADMIN_PASSWORD` | Contraseña del panel. Opcional: si existe `ADMIN_PASSWORD_HASH` (scrypt, formato sal:resultado en base64url) se usa el hash |
+| `ADMIN_SESSION_SECRET` | Secreto aleatorio independiente de al menos 32 caracteres para firmar las sesiones |
 | `STRIPE_SECRET_KEY` | Clave secreta de Stripe (`sk_live_...`) |
 | `STRIPE_WEBHOOK_SECRET` | Signing secret del webhook de Stripe (`whsec_...`) |
 | `RESEND_API_KEY` | API key de Resend para envío de emails |
@@ -71,11 +72,17 @@ Configurar en **Vercel → Settings → Environment Variables**:
 
 ---
 
+## Acceso al panel
+
+Se entra con la contraseña o con Face ID, sin segundo factor por correo. La sesión va en una cookie segura y dura 12 horas; se revoca al cerrar sesión. Requiere `ADMIN_SESSION_SECRET` y las funciones de cuotas de 006 y la tabla app_settings de 011.
+
+Los consumidores que enviaban directamente la contraseña de administración deben migrarse antes de publicar. Inventariarlos y probar sus flujos por separado. Isla y n8n tienen sus propias credenciales. Para la vista previa, ejecutar `node tools/admin-mock-server.mjs` y abrir `http://localhost:4180/demo-crm` en el equipo local.
+
 ## Cómo funciona el portal de clientes
 
 1. Desde `/admin` se crea un cliente con su servicio, importes y PDFs
 2. Se genera automáticamente el Payment Link de Stripe
-3. Se envía al cliente la URL `https://dazenty.com/portal?id=slug`
+3. Se copia desde el panel una invitación personal de siete días. La sesión del portal dura 30 minutos. Se admiten los enlaces anteriores ya enviados.
 4. El cliente ve su propuesta, elige plan y paga directamente
 5. Stripe dispara el webhook → se actualiza Supabase → se envían emails de confirmación
 
@@ -85,8 +92,12 @@ Configurar en **Vercel → Settings → Environment Variables**:
 
 Endpoint: `https://dazenty.com/api/stripe-webhook`
 
-Eventos registrados:
+Eventos que se deben verificar en el destino de Stripe
+
 - `checkout.session.completed`
+- `checkout.session.async_payment_succeeded`
+- `customer.subscription.updated`
+- `invoice.payment_failed`
 - `invoice.paid`
 - `customer.subscription.deleted`
 

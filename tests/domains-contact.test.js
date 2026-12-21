@@ -5,7 +5,7 @@ import { createFakeSupabase, callHandler as call } from './helpers/fake-supabase
 
 process.env.SUPABASE_URL = 'https://fake.supabase.test';
 process.env.SUPABASE_SERVICE_KEY = 'service-key';
-process.env.ADMIN_PASSWORD = 'secret-pass';
+process.env.ADMIN_SESSION_SECRET = crypto.randomUUID();
 process.env.N8N_WEBHOOK_SECRET = 'n8n-secret';
 process.env.RESEND_API_KEY = 're_test';
 

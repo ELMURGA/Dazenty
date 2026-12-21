@@ -94,10 +94,9 @@
     busy = true;
     setLockState('scanning');
     try {
-      const { token } = await faceIdLogin();
+      await faceIdLogin();
       $('faceLock').style.display = 'none';
-      $('loginInput').value = token;
-      await doLogin({ preventDefault() {} });
+      await doLogin({ preventDefault() {} }, true);
     } catch (err) {
       if (err.code === 'unknown_passkey') setFlag(null);
       // Un intento automático que el navegador no deja lanzar sin pulsar no cuenta como fallo
@@ -257,6 +256,8 @@
 
   // Al abrir el panel sin sesión: pantalla de Face ID y se lanza solo
   let saved = null;
-  try { saved = sessionStorage.getItem('dz-admin-pass'); } catch { /* noop */ }
-  if (!saved) showLock({ auto: true });
+  try { saved = sessionStorage.getItem('dz-active'); } catch { /* noop */ }
+  let signedOut = false;
+  try { signedOut = !!sessionStorage.getItem('dz-signed-out'); } catch {}
+  if (!saved) showLock({ auto: !signedOut });
 })();

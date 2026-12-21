@@ -1,14 +1,3 @@
-/**
- * Cookie Consent Banner — RGPD compliant
- * ────────────────────────────────────────
- * Muestra un banner la primera vez que el usuario visita el sitio.
- * Si acepta → guarda consentimiento en localStorage y dispara
- *             el evento 'cookie-consent-granted' para que analytics.js
- *             cargue Google Analytics y Vercel Insights.
- * Si rechaza → guarda rechazo, no carga cookies analíticas.
- * La preferencia se recuerda durante 180 días (6 meses).
- */
-
 (function () {
     'use strict';
 
@@ -32,15 +21,28 @@
         }
     }
 
+    function clearAnalyticsCookies() {
+        for (const entry of document.cookie.split(';')) {
+            const name = entry.trim().split('=')[0];
+            if (!/^_ga(?:_|$)/.test(name)) continue;
+            for (const domain of ['', '; Domain=dazenty.com']) {
+                document.cookie = name + '=; Max-Age=0; Path=/' + domain;
+            }
+        }
+    }
+
     function setConsent(accepted) {
-        localStorage.setItem(CONSENT_KEY, JSON.stringify({
-            accepted: accepted,
-            timestamp: Date.now(),
-        }));
+        try {
+            localStorage.setItem(CONSENT_KEY, JSON.stringify({ accepted, timestamp: Date.now() }));
+        } catch { /* La decisión solo dura esta página. */ }
+        if (!accepted) {
+            try { clearAnalyticsCookies(); } catch { /* Cookies bloqueadas en el navegador. */ }
+        }
     }
 
     // ── Dispatch custom event ──────────────────────────────────
     function notifyConsent(accepted) {
+        window.analyticsAllowed = accepted;
         window.dispatchEvent(new CustomEvent('cookie-consent', {
             detail: { accepted: accepted },
         }));
@@ -48,6 +50,7 @@
 
     // ── Banner HTML ────────────────────────────────────────────
     function createBanner() {
+        if (document.getElementById('cookie-banner')) return;
         const banner = document.createElement('div');
         banner.id = 'cookie-banner';
         banner.className = 'cookie-banner';
@@ -92,8 +95,10 @@
         });
 
         document.getElementById('cookie-reject').addEventListener('click', () => {
+            const wasActive = window.analyticsAllowed;
             setConsent(false);
             notifyConsent(false);
+            if (wasActive) location.reload();
             hideBanner(banner);
         });
     }
@@ -107,6 +112,18 @@
     }
 
     // ── Init ───────────────────────────────────────────────────
+    const settings = document.querySelector('footer a[href$="/cookies"]');
+    if (settings) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'block underline mt-2';
+        button.textContent = 'Configurar cookies';
+        button.onclick = () => {
+            createBanner();
+            document.getElementById('cookie-reject')?.focus({ preventScroll: true });
+        };
+        settings.after(button);
+    }
     const consent = getConsent();
 
     if (consent === null) {

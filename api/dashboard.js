@@ -172,7 +172,7 @@ export default async function handler(req, res) {
     });
   } catch (err) {
     console.error('[api/dashboard]', err);
-    return res.status(500).json({ error: err.message || 'Error del servidor' });
+    return res.status(500).json({ error: 'No se pudo cargar el resumen. Inténtalo más tarde.' });
   }
 }
 

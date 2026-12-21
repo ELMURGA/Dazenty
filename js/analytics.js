@@ -4,9 +4,15 @@
  * detail.accepted = true/false.
  */
 
-window.dataLayer = window.dataLayer || [];
-window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
-window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+let analyticsLoaded = false;
+function enableAnalytics() {
+    if (!window.analyticsAllowed || analyticsLoaded) return;
+    analyticsLoaded = true;
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function () { window.dataLayer.push(arguments); };
+    window.va = function () { (window.vaq = window.vaq || []).push(arguments); };
+    loadAnalytics();
+}
 
 function loadAnalytics() {
     for (const src of [
@@ -23,22 +29,5 @@ function loadAnalytics() {
     window.gtag('config', 'G-QKRJPJPMF7');
 }
 
-// Keep analytics and queued events, without competing with the initial render.
-function scheduleAnalytics() {
-    if ('requestIdleCallback' in window) {
-        window.requestIdleCallback(loadAnalytics, { timeout: 2000 });
-    } else {
-        setTimeout(loadAnalytics, 0);
-    }
-}
-
-// Escuchar el evento de consentimiento de cookies
-window.addEventListener('cookie-consent', function (e) {
-    if (e.detail && e.detail.accepted) {
-        if (document.readyState === 'complete') {
-            scheduleAnalytics();
-        } else {
-            window.addEventListener('load', scheduleAnalytics, { once: true });
-        }
-    }
-}, { once: true });
+window.addEventListener('cookie-consent', enableAnalytics);
+enableAnalytics();

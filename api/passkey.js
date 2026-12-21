@@ -1,6 +1,6 @@
 // api/passkey.js — Entrar al panel con Face ID (passkeys / WebAuthn)
 // ==========================================================
-// Con contraseña (x-admin-password):
+// Con sesión de administración:
 //   POST   /api/passkey?action=register-options → reto para activar Face ID en este dispositivo
 //   POST   /api/passkey?action=register         → guarda la passkey ({ state, response })
 //   GET    /api/passkey                         → dispositivos con Face ID activado
@@ -17,14 +17,15 @@ import {
   verifyAuthenticationResponse, verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import {
-  SB_URL, SB_KEY, applyCors, guard, adminLoginBlocked, countAdminLoginFail, withinRateLimit, logActivity,
+  SB_URL, SB_KEY, applyCors, guard, sessionSecret, adminLoginBlocked, countAdminLoginFail, withinRateLimit, logActivity,
 } from '../lib/db.js';
 import { getSetting, putSetting } from '../lib/push.js';
-import { createChallenge, readChallenge, relyingParty, createSessionToken, deviceName } from '../lib/passkey.js';
+import { createChallenge, readChallenge, relyingParty, deviceName } from '../lib/passkey.js';
+
+import { issueSession } from './session.js';
 
 const KEY = 'admin_passkeys';
 const MAX_DEVICES = 10;
-const secret = () => String(process.env.ADMIN_PASSWORD || '');
 
 const loadPasskeys = async () => {
   const list = await getSetting(KEY, []);
@@ -40,13 +41,13 @@ async function login(req, res, action) {
   applyCors(res);
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
-  if (!SB_URL || !SB_KEY || !secret()) return res.status(503).json({ error: 'Servidor sin configurar' });
+  if (!SB_URL || !SB_KEY || !sessionSecret) return res.status(503).json({ error: 'Servidor sin configurar' });
   const rp = relyingParty(req.headers.origin);
   if (!rp) return res.status(403).json({ error: 'Origen no permitido' });
   if (await adminLoginBlocked(req)) return res.status(429).json({ error: 'Demasiados intentos. Espera unos minutos.' });
 
   if (action === 'login-options') {
-    const { challenge, state } = createChallenge('login', secret());
+    const { challenge, state } = createChallenge('login', sessionSecret);
     const options = await generateAuthenticationOptions({ rpID: rp.rpID, challenge: Buffer.from(challenge, 'base64url'), userVerification: 'required', timeout: 60_000 });
     return res.json({ options, state });
   }
@@ -55,7 +56,7 @@ async function login(req, res, action) {
     await countAdminLoginFail(req);
     return res.status(401).json({ error: msg, ...(code ? { code } : {}) });
   };
-  const challenge = readChallenge(req.body?.state, 'login', secret());
+  const challenge = readChallenge(req.body?.state, 'login', sessionSecret);
   const response = req.body?.response;
   if (!challenge || !response?.id) return fail('El intento ha caducado. Vuelve a probar.');
 
@@ -80,7 +81,7 @@ async function login(req, res, action) {
       },
     });
   } catch (err) {
-    console.error('[passkey] login', err.message);
+    console.error('[passkey] Verificación no válida');
     return fail();
   }
   if (!result.verified) return fail();
@@ -88,8 +89,7 @@ async function login(req, res, action) {
   const now = new Date().toISOString();
   await putSetting(KEY, passkeys.map(p => (p.id === passkey.id
     ? { ...p, counter: result.authenticationInfo.newCounter, lastUsedAt: now } : p)));
-  const { token, expiresAt } = createSessionToken(secret());
-  return res.json({ token, expiresAt, device: publicInfo(passkey) });
+  return issueSession(res, publicInfo(passkey));
 }
 
 export default async function handler(req, res) {
@@ -98,7 +98,7 @@ export default async function handler(req, res) {
     try {
       return await login(req, res, action);
     } catch (err) {
-      console.error('[passkey]', err);
+      console.error('[passkey] Operación no disponible');
       return res.status(500).json({ error: 'No se ha podido comprobar Face ID' });
     }
   }
@@ -124,7 +124,7 @@ export default async function handler(req, res) {
 
     if (action === 'register-options') {
       if (passkeys.length >= MAX_DEVICES) return res.status(400).json({ error: 'Ya hay 10 dispositivos con Face ID. Quita alguno en Ajustes.' });
-      const { challenge, state } = createChallenge('register', secret());
+      const { challenge, state } = createChallenge('register', sessionSecret);
       const options = await generateRegistrationOptions({
         rpName: 'Dazenty OS',
         rpID: rp.rpID,
@@ -141,7 +141,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'register') {
-      const challenge = readChallenge(req.body?.state, 'register', secret());
+      const challenge = readChallenge(req.body?.state, 'register', sessionSecret);
       if (!challenge) return res.status(400).json({ error: 'El intento ha caducado. Vuelve a probar.' });
       let result;
       try {
@@ -153,7 +153,7 @@ export default async function handler(req, res) {
           requireUserVerification: true,
         });
       } catch (err) {
-        console.error('[passkey] register', err.message);
+        console.error('[passkey] Registro no válido');
         return res.status(400).json({ error: 'No se ha podido activar Face ID' });
       }
       if (!result.verified || !result.registrationInfo) return res.status(400).json({ error: 'No se ha podido activar Face ID' });
@@ -173,7 +173,7 @@ export default async function handler(req, res) {
 
     return res.status(400).json({ error: 'Acción no válida' });
   } catch (err) {
-    console.error('[passkey]', err);
+    console.error('[passkey] Operación no disponible');
     return res.status(500).json({ error: 'Error del servidor' });
   }
 }

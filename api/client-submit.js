@@ -35,7 +35,14 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
 
-  const { slug, token, name, company, phone, email, web, notes } = req.body ?? {};
+  if (req.headers['x-portal-request'] !== '1') return res.status(403).json({ error: 'Solicitud no válida' });
+  const { slug, name: rawName, company = '', phone = '', email: rawEmail, web = '', notes = '', requestId } = req.body ?? {};
+  const limits = [[rawName, 200], [rawEmail, 200], [phone, 50], [company, 200], [web, 500], [notes, 2000]];
+  if (limits.some(([v, limit]) => typeof v !== 'string' || v.length > limit)) {
+    return res.status(400).json({ error: 'Comprueba el formato y la longitud de los campos.' });
+  }
+  const name = rawName.trim();
+  const email = rawEmail.trim();
 
   // Validaciones en frontera del sistema
   if (!slug || !name || !email) {
@@ -55,18 +62,19 @@ export default async function handler(req, res) {
   }
 
   // Solo quien tiene el enlace completo del portal (slug + token) puede escribir
-  const portal = await loadPortalClient(slug, token, 'id');
+  const portal = await loadPortalClient(slug, req, 'id');
   if (!portal.client) return res.status(portal.status).json({ error: portal.error });
 
   // 1. Actualizar el registro del cliente en Supabase
   try {
-    await fetch(`${SB_URL}/rest/v1/clients?slug=eq.${encodeURIComponent(slug)}`, {
+    const saved = await fetch(`${SB_URL}/rest/v1/clients?id=eq.${encodeURIComponent(portal.client.id)}&select=id`, {
       method: 'PATCH',
+      signal: AbortSignal.timeout(10000),
       headers: {
         'apikey': SB_KEY,
         'Authorization': `Bearer ${SB_KEY}`,
         'Content-Type': 'application/json',
-        'Prefer': 'return=minimal',
+        'Prefer': 'return=representation',
       },
       body: JSON.stringify({
         client_contact_name:  String(name).slice(0, 200),
@@ -78,9 +86,11 @@ export default async function handler(req, res) {
         updated_at:           new Date().toISOString(),
       }),
     });
-  } catch (err) {
-    console.error('[client-submit] Supabase error:', err);
-    // No bloqueamos — igual enviamos el email
+    if (!saved.ok || (await saved.json())?.[0]?.id !== portal.client.id) {
+      throw new Error('No se confirmó la escritura');
+    }
+  } catch {
+    return res.status(503).json({ error: 'No se pudieron guardar tus datos. Inténtalo otra vez.' });
   }
 
   // 2. Enviar email de notificación al admin
@@ -192,7 +202,9 @@ export default async function handler(req, res) {
 
     const emailRes = await fetch('https://api.resend.com/emails', {
       method: 'POST',
+      signal: AbortSignal.timeout(10000),
       headers: {
+        ...(/^[a-f0-9-]{36}$/i.test(requestId) ? { 'Idempotency-Key': 'portal-' + requestId } : {}),
         'Authorization': `Bearer ${RESEND_KEY}`,
         'Content-Type': 'application/json',
       },
@@ -205,12 +217,9 @@ export default async function handler(req, res) {
       }),
     });
 
-    if (!emailRes.ok) {
-      const err = await emailRes.json().catch(() => ({}));
-      console.error('[client-submit] Resend error:', err);
-    }
-  } catch (err) {
-    console.error('[client-submit] Email error:', err);
+    if (!emailRes.ok || !(await emailRes.json())?.id) throw new Error('Correo pendiente');
+  } catch {
+    return res.status(502).json({ saved: true, error: 'Tus datos están guardados. Vuelve a enviar para completar el aviso.' });
   }
   return res.status(200).json({ ok: true });
 }

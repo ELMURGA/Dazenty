@@ -34,7 +34,8 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Configuración incompleta en el servidor' });
   }
 
-  const { slug, token } = req.body || {};
+  if (req.headers['x-portal-request'] !== '1') return res.status(403).json({ error: 'Solicitud no válida' });
+  const { slug } = req.body || {};
   if (!slug || !SLUG_RE.test(slug)) {
     return res.status(400).json({ error: 'Parámetro slug inválido' });
   }
@@ -45,7 +46,7 @@ export default async function handler(req, res) {
   }
 
   // ── 1. Obtener cliente de Supabase (exige el token secreto del portal) ─────
-  const portal = await loadPortalClient(slug, token);
+  const portal = await loadPortalClient(slug, req);
   if (!portal.client) return res.status(portal.status).json({ error: portal.error });
   const client = portal.client;
 

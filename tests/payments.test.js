@@ -1,3 +1,4 @@
+import { createSessionToken } from '../lib/passkey.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -68,7 +69,7 @@ test('UI proposes inclusive annual/monthly coverage, including leap years and mo
 test('API stores manual coverage and still recalculates linked invoice payments', async () => {
   process.env.SUPABASE_URL = 'https://database.example.test';
   process.env.SUPABASE_SERVICE_KEY = 'test-key';
-  process.env.ADMIN_PASSWORD = 'test-password';
+  process.env.ADMIN_SESSION_SECRET = crypto.randomUUID();
   const { default: handler } = await import('../api/payments.js');
   const originalFetch = globalThis.fetch;
   const writes = [];
@@ -85,6 +86,7 @@ test('API stores manual coverage and still recalculates linked invoice payments'
       writes.push({ table, body: JSON.parse(options.body) });
       return Response.json([]);
     }
+    if (table === 'app_settings') return Response.json([]);
     if (table === 'invoices') return Response.json([{ id: 'invoice-1', client_id: 'client-1', total: 121, status: 'pendiente' }]);
     if (table === 'payments' && String(url).includes('payment_date=eq')) return Response.json(duplicates);
     if (table === 'payments' && String(url).includes('payment_kind=eq.web')) return Response.json(webPrev);
@@ -99,7 +101,7 @@ test('API stores manual coverage and still recalculates linked invoice payments'
       status(code) { this.statusCode = code; return this; },
       json(value) { this.body = value; return this; },
     };
-    await handler({ method: 'POST', query: {}, headers: { 'x-admin-password': 'test-password' }, body }, res);
+    await handler({ method: 'POST', query: {}, headers: { 'x-admin-password': createSessionToken(process.env.ADMIN_SESSION_SECRET).token }, body }, res);
     return res;
   };
   try {

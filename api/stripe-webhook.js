@@ -8,7 +8,7 @@
 //   customer.subscription.deleted
 // ==========================================================
 
-import { createHmac, timingSafeEqual } from 'crypto';
+import Stripe from 'stripe';
 import { recordInvoiceForSubscription } from '../lib/stripe-sync.js';
 
 export const config = {
@@ -46,35 +46,6 @@ async function getRawBody(req) {
   });
 }
 
-// Verifica la firma de Stripe (HMAC-SHA256)
-function verifySignature(rawBody, signature, secret) {
-  if (!signature || !secret) return false;
-  const parts = signature.split(',').reduce((acc, part) => {
-    const [k, v] = part.split('=');
-    acc[k] = v;
-    return acc;
-  }, {});
-
-  const t  = parts['t'];
-  const v1 = parts['v1'];
-  if (!t || !v1) return false;
-
-  // Tolerancia de 5 minutos para evitar replay attacks
-  const timestampAge = Math.abs(Date.now() / 1000 - parseInt(t, 10));
-  if (timestampAge > 300) return false;
-
-  const signedPayload = `${t}.${rawBody.toString('utf8')}`;
-  const expected = createHmac('sha256', secret)
-    .update(signedPayload, 'utf8')
-    .digest('hex');
-
-  try {
-    return timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(v1, 'hex'));
-  } catch {
-    return false;
-  }
-}
-
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).end();
 
@@ -87,43 +58,36 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Webhook secret no configurado' });
   }
 
-  if (!verifySignature(rawBody, signature, STRIPE_WEBHOOK_SECRET)) {
-    console.warn('[stripe-webhook] Firma inválida. Signature header:', signature?.substring(0, 40));
-    return res.status(400).json({ error: 'Firma inválida' });
-  }
-
   let event;
   try {
-    event = JSON.parse(rawBody.toString('utf8'));
+    event = Stripe.webhooks.constructEvent(rawBody, signature, STRIPE_WEBHOOK_SECRET);
   } catch {
-    return res.status(400).json({ error: 'Cuerpo inválido' });
+    return res.status(400).json({ error: 'Aviso no válido' });
   }
+  try {
+    await processEvent(event);
+    return res.status(200).json({ received: true });
+  } catch {
+    console.error('[stripe-webhook] Procesamiento pendiente', event.type);
+    return res.status(503).json({ error: 'Pendiente de reintento' });
+  }
+}
 
+async function processEvent(event) {
   const type = event.type;
-  console.log('[stripe-webhook] Evento recibido:', type, '| ID:', event.id);
-
   // ── checkout.session.completed — primer pago (único o suscripción nueva) ──
-  if (type === 'checkout.session.completed') {
+  if (type === 'checkout.session.completed' || type === 'checkout.session.async_payment_succeeded') {
     const session = event.data.object;
+    if (session.payment_status !== 'paid') return;
 
     let nextBillingDate = null;
 
     // Si es suscripción, guardar el ID en Supabase y obtener próximo cobro
     if (session.mode === 'subscription' && session.subscription && session.payment_link) {
-      await saveSubscriptionFromPaymentLink(session.payment_link, session.subscription);
-      // Obtener el período actual para informar al cliente
-      try {
-        const subRes = await fetch(`https://api.stripe.com/v1/subscriptions/${session.subscription}`, {
-          headers: { 'Authorization': `Bearer ${STRIPE_SECRET_KEY}` },
-        });
-        const sub = await subRes.json();
-        if (sub.current_period_end) {
-          nextBillingDate = new Date(sub.current_period_end * 1000)
-            .toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
-        }
-      } catch (e) {
-        console.error('[stripe-webhook] Error obteniendo subscription para nextBillingDate:', e);
-      }
+      const sub = await saveSubscriptionFromPaymentLink(session.payment_link, session.subscription);
+      const end = sub.current_period_end || sub.items?.data?.[0]?.current_period_end;
+      if (end) nextBillingDate = new Date(end * 1000)
+        .toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
     }
 
     await sendPaymentEmail({
@@ -141,21 +105,19 @@ export default async function handler(req, res) {
   // ── invoice.paid — cobro recurrente de suscripción ──────────────────────
   if (type === 'invoice.paid') {
     const invoice = event.data.object;
+    invoice.subscription ||= invoice.parent?.subscription_details?.subscription;
 
     let nextBillingDate = null;
+    if (!invoice.subscription || invoice.amount_paid === 0) return;
+    if (invoice.currency !== 'eur' || invoice.status !== 'paid' || !Number.isSafeInteger(invoice.amount_paid)
+        || invoice.amount_paid < 0 || !invoice.id) throw new Error('Factura no conciliada');
+    await recordInvoiceForSubscription(invoice);
     // Actualizar fecha de próximo cargo
     if (invoice.subscription && invoice.lines?.data?.[0]?.period?.end) {
       const periodEnd = invoice.lines.data[0].period.end;
       await updateClientPeriodEnd(invoice.subscription, periodEnd);
       nextBillingDate = new Date(periodEnd * 1000)
         .toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
-    }
-
-    // Guardar el cobro en "Pagos" para que cuente en el panel (facturado del mes)
-    try {
-      await recordInvoiceForSubscription(invoice);
-    } catch (err) {
-      console.error('[stripe-webhook] Error registrando el cobro en payments:', err);
     }
 
     const isFirstPayment = invoice.billing_reason === 'subscription_create';
@@ -182,6 +144,7 @@ export default async function handler(req, res) {
   // ── invoice.payment_failed — cobro rechazado (tarjeta caducada, fondos, etc.) ──
   if (type === 'invoice.payment_failed') {
     const invoice = event.data.object;
+    invoice.subscription ||= invoice.parent?.subscription_details?.subscription;
     if (invoice.subscription) {
       await updateClientSubscriptionStatus(invoice.subscription, 'past_due');
     }
@@ -205,102 +168,53 @@ export default async function handler(req, res) {
     await updateClientSubscriptionStatus(sub.id, mapped);
   }
 
-  return res.status(200).json({ received: true });
 }
 
-// ─── Supabase: guardar suscripción al completar pago ─────────────────────────
+async function stripeRead(path) {
+  const response = await fetch('https://api.stripe.com/v1/' + path, {
+    headers: { Authorization: 'Bearer ' + STRIPE_SECRET_KEY },
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!response.ok) throw new Error('Consulta de Stripe pendiente');
+  return response.json();
+}
+
+async function updateClient(filter, fields) {
+  if (!SB_URL || !SB_KEY) throw new Error('Falta el almacén de clientes');
+  const response = await fetch(SB_URL + '/rest/v1/clients?' + filter + '&select=id', {
+    method: 'PATCH',
+    headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY,
+      'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: JSON.stringify({ ...fields, updated_at: new Date().toISOString() })
+  });
+  if (!response.ok || (await response.json()).length !== 1) throw new Error('Actualización pendiente');
+}
+
 async function saveSubscriptionFromPaymentLink(paymentLinkId, subscriptionId) {
-  if (!SB_URL || !SB_KEY || !STRIPE_SECRET_KEY) {
-    console.error('[stripe-webhook] saveSubscriptionFromPaymentLink: faltan variables de entorno', { SB_URL: !!SB_URL, SB_KEY: !!SB_KEY, STRIPE_SECRET_KEY: !!STRIPE_SECRET_KEY });
-    return;
-  }
-  try {
-    // Obtener metadata del payment link (contiene client_slug)
-    const plRes = await fetch(`https://api.stripe.com/v1/payment_links/${paymentLinkId}`, {
-      headers: { 'Authorization': `Bearer ${STRIPE_SECRET_KEY}` },
-    });
-    const pl = await plRes.json();
-    const slug = pl?.metadata?.client_slug;
-    console.log('[stripe-webhook] Payment link metadata slug:', slug, '| paymentLinkId:', paymentLinkId);
-    if (!slug) {
-      console.error('[stripe-webhook] Sin client_slug en metadata del payment link:', JSON.stringify(pl?.metadata));
-      return;
-    }
-
-    // Obtener el período actual de la suscripción
-    const subRes = await fetch(`https://api.stripe.com/v1/subscriptions/${subscriptionId}`, {
-      headers: { 'Authorization': `Bearer ${STRIPE_SECRET_KEY}` },
-    });
-    const sub = await subRes.json();
-
-    await fetch(`${SB_URL}/rest/v1/clients?slug=eq.${encodeURIComponent(slug)}`, {
-      method: 'PATCH',
-      headers: {
-        'apikey': SB_KEY,
-        'Authorization': `Bearer ${SB_KEY}`,
-        'Content-Type': 'application/json',
-        'Prefer': 'return=minimal',
-      },
-      body: JSON.stringify({
-        stripe_subscription_id:     subscriptionId,
-        stripe_subscription_status: 'active',
-        stripe_current_period_end:  sub.current_period_end || null,
-        updated_at: new Date().toISOString(),
-      }),
-    }).then(async r => {
-      if (!r.ok) {
-        const txt = await r.text();
-        console.error('[stripe-webhook] Error PATCH Supabase:', r.status, txt);
-      } else {
-        console.log('[stripe-webhook] Supabase actualizado OK para slug:', slug, '| sub:', subscriptionId);
-      }
-    });
-  } catch (err) {
-    console.error('[stripe-webhook] saveSubscriptionFromPaymentLink error:', err);
-  }
+  const link = await stripeRead('payment_links/' + encodeURIComponent(paymentLinkId));
+  const slug = link.metadata?.client_slug;
+  if (!slug) throw new Error('Falta asociar el cliente');
+  const sub = await stripeRead('subscriptions/' + encodeURIComponent(subscriptionId));
+  await updateClient('slug=eq.' + encodeURIComponent(slug), {
+    stripe_subscription_id: subscriptionId,
+    stripe_subscription_status: sub.cancel_at_period_end ? 'canceling' : sub.status,
+    stripe_current_period_end: sub.current_period_end || sub.items?.data?.[0]?.current_period_end || null
+  });
+  return sub;
 }
 
 async function updateClientPeriodEnd(subscriptionId, periodEnd) {
-  if (!SB_URL || !SB_KEY) return;
-  try {
-    await fetch(`${SB_URL}/rest/v1/clients?stripe_subscription_id=eq.${encodeURIComponent(subscriptionId)}`, {
-      method: 'PATCH',
-      headers: {
-        'apikey': SB_KEY,
-        'Authorization': `Bearer ${SB_KEY}`,
-        'Content-Type': 'application/json',
-        'Prefer': 'return=minimal',
-      },
-      body: JSON.stringify({ stripe_current_period_end: periodEnd, updated_at: new Date().toISOString() }),
-    });
-  } catch (err) {
-    console.error('[stripe-webhook] updateClientPeriodEnd error:', err);
-  }
+  await updateClient('stripe_subscription_id=eq.' + encodeURIComponent(subscriptionId),
+    { stripe_current_period_end: periodEnd });
 }
 
 async function updateClientSubscriptionStatus(subscriptionId, status) {
-  if (!SB_URL || !SB_KEY) return;
-  try {
-    await fetch(`${SB_URL}/rest/v1/clients?stripe_subscription_id=eq.${encodeURIComponent(subscriptionId)}`, {
-      method: 'PATCH',
-      headers: {
-        'apikey': SB_KEY,
-        'Authorization': `Bearer ${SB_KEY}`,
-        'Content-Type': 'application/json',
-        'Prefer': 'return=minimal',
-      },
-      body: JSON.stringify({ stripe_subscription_status: status, updated_at: new Date().toISOString() }),
-    });
-  } catch (err) {
-    console.error('[stripe-webhook] updateClientSubscriptionStatus error:', err);
-  }
+  await updateClient('stripe_subscription_id=eq.' + encodeURIComponent(subscriptionId),
+    { stripe_subscription_status: status });
 }
 
 async function sendPaymentEmail({ type, customerEmail, customerName, amount, mode, paymentLinkId, sessionId, nextBillingDate }) {
-  if (!RESEND_KEY) {
-    console.error('[stripe-webhook] RESEND_API_KEY no está configurado en las variables de entorno de Vercel — no se envían emails');
-    return;
-  }
+  if (!RESEND_KEY) throw new Error('Notificaciones pendientes');
 
   const isRecurring = mode.toLowerCase().includes('renovación');
   const modeLabel   = isRecurring ? 'Renovación de suscripción' : mode;
@@ -491,67 +405,31 @@ async function sendPaymentEmail({ type, customerEmail, customerName, amount, mod
 </table>
 </body></html>`;
 
-  const sends = [];
-
-  // Enviar confirmación al cliente (si tenemos su email)
   if (customerEmail && customerEmail !== '—') {
-    sends.push(
-      fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          from: 'Dazenty <noreply@dazenty.com>',
-          to: [customerEmail],
-          subject: `✓ Pago confirmado — ${esc(amount)} · Dazenty`,
-          html: clientHtml,
-        }),
-      }).then(async r => {
-        if (!r.ok) {
-          const err = await r.json().catch(() => ({}));
-          console.error('[stripe-webhook] Error al enviar email al CLIENTE:', JSON.stringify(err));
-        } else {
-          console.log('[stripe-webhook] Email de confirmación enviado al cliente:', customerEmail);
-        }
-      })
-    );
-  } else {
-    console.warn('[stripe-webhook] Sin email de cliente — no se envía confirmación al cliente');
+    await sendMail('client-' + sessionId, {
+      from: 'Dazenty <noreply@dazenty.com>', to: [customerEmail],
+      subject: '✓ Pago confirmado — ' + amount + ' · Dazenty', html: clientHtml
+    });
   }
+  await sendMail('admin-' + sessionId, {
+    from: 'Dazenty Pagos <noreply@dazenty.com>', to: [ADMIN_EMAIL],
+    subject: type + ' — ' + amount + ' · ' + customerEmail, html: adminHtml
+  });
+}
 
-  // Enviar notificación al admin
-  sends.push(
-    fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from: 'Dazenty Pagos <noreply@dazenty.com>',
-        to: [ADMIN_EMAIL],
-        subject: `💳 ${type} — ${esc(amount)} · ${esc(customerEmail)}`,
-        html: adminHtml,
-      }),
-    }).then(async r => {
-      if (!r.ok) {
-        const err = await r.json().catch(() => ({}));
-        console.error('[stripe-webhook] Error al enviar email al ADMIN:', JSON.stringify(err));
-      } else {
-        console.log('[stripe-webhook] Email de notificación enviado al admin:', ADMIN_EMAIL);
-      }
-    })
-  );
-
-  try {
-    await Promise.all(sends);
-  } catch (err) {
-    console.error('[stripe-webhook] Error al enviar emails:', err);
-  }
+async function sendMail(key, body) {
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST', signal: AbortSignal.timeout(8000),
+    headers: { Authorization: 'Bearer ' + RESEND_KEY, 'Content-Type': 'application/json',
+      'Idempotency-Key': 'stripe-' + key },
+    body: JSON.stringify(body)
+  });
+  if (!response.ok) throw new Error('Notificación pendiente');
 }
 
 // ─── Alerta al admin cuando Stripe no puede cobrar una factura ───────────────
 async function sendPaymentFailedEmail({ customerEmail, customerName, amount, attemptCount, nextAttempt, invoiceId }) {
-  if (!RESEND_KEY) {
-    console.error('[stripe-webhook] RESEND_API_KEY no configurado — no se envía alerta de pago fallido');
-    return;
-  }
+  if (!RESEND_KEY) throw new Error('Notificaciones pendientes');
 
   const html = `<!DOCTYPE html>
 <html lang="es">
@@ -623,22 +501,8 @@ async function sendPaymentFailedEmail({ customerEmail, customerName, amount, att
 </table>
 </body></html>`;
 
-  try {
-    const r = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from: 'Dazenty Pagos <noreply@dazenty.com>',
-        to: [ADMIN_EMAIL],
-        subject: `⚠️ Pago fallido — ${esc(amount)} · ${esc(customerName)}`,
-        html,
-      }),
-    });
-    if (!r.ok) {
-      const err = await r.json().catch(() => ({}));
-      console.error('[stripe-webhook] Error al enviar alerta de pago fallido:', JSON.stringify(err));
-    }
-  } catch (err) {
-    console.error('[stripe-webhook] sendPaymentFailedEmail error:', err);
-  }
+  await sendMail('failed-' + invoiceId + '-' + attemptCount, {
+    from: 'Dazenty Pagos <noreply@dazenty.com>', to: [ADMIN_EMAIL],
+    subject: 'Pago fallido — ' + amount + ' · ' + customerName, html
+  });
 }
