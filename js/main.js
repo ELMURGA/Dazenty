@@ -177,15 +177,26 @@ if (contactForm) {
 
     const campaignQuery = new URLSearchParams(window.location.search);
     const campaignParam = key => campaignQuery.getAll(key).length === 1 ? campaignQuery.get(key) : null;
-    const campaignSource = ['instagram', 'tiktok', 'linkedin', 'google'].includes(campaignParam('utm_source')) ? campaignParam('utm_source') : null;
+    // Instagram's existing profile link is the homepage, with Meta's explicit legacy UTM labels.
+    // Keep that profile link without requiring a mobile-only edit. Never infer from referrer.
+    const legacyIgBio = campaignParam('utm_source') === 'ig' && campaignParam('utm_medium') === 'social' && campaignParam('utm_content') === 'link_in_bio';
+    const rawSource = campaignParam('utm_source');
+    const campaignSource = legacyIgBio ? 'instagram' : ['instagram', 'tiktok', 'linkedin', 'google'].includes(rawSource) ? rawSource : null;
     const campaignMedium = campaignSource === 'google' ? 'organic_search' : 'organic_social';
-    const campaignValid = campaignSource && campaignParam('utm_medium') === campaignMedium && campaignParam('utm_campaign') === 'auditor_dazenty';
-    const campaignPlacement = campaignParam('utm_content');
+    const campaignValid = legacyIgBio || (campaignSource && campaignParam('utm_medium') === campaignMedium && campaignParam('utm_campaign') === 'auditor_dazenty');
+    const campaignPlacement = legacyIgBio ? 'bio' : campaignParam('utm_content');
+    const campaignTags = campaignValid ? { utm_source: campaignSource, utm_medium: campaignMedium, utm_campaign: 'auditor_dazenty',
+        ...(['bio', 'story', 'post', 'reel', 'video', 'profile', 'perfil', 'search', 'story_reel_01'].includes(campaignPlacement) ? { utm_content: campaignPlacement } : {}) } : {};
     const inboundAttribution = {
         origin: auditorHost || campaignParam('origin') === 'auditor' ? 'auditor' : 'web',
-        ...(campaignValid ? { utm_source: campaignSource, utm_medium: campaignMedium, utm_campaign: 'auditor_dazenty',
-            ...(['bio', 'story', 'post', 'reel', 'video', 'profile', 'perfil', 'search', 'story_reel_01'].includes(campaignPlacement) ? { utm_content: campaignPlacement } : {}) } : {}),
+        ...campaignTags,
     };
+    if (campaignValid) {
+        // Propagate only fixed campaign labels to the auditor on a same-page click; no storage or click IDs.
+        document.querySelectorAll('a[href="/auditor"]').forEach(link => {
+            link.setAttribute('href', '/auditor?' + new URLSearchParams(campaignTags).toString());
+        });
+    }
 
     let requestId;
     contactForm.addEventListener('input', () => { requestId = null; });

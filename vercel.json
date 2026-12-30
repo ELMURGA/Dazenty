@@ -176,6 +176,21 @@
   ],
   "redirects": [
     {
+      "source": "/auditor/instagram",
+      "destination": "/auditor?utm_source=instagram&utm_medium=organic_social&utm_campaign=auditor_dazenty&utm_content=profile",
+      "permanent": false
+    },
+    {
+      "source": "/auditor/tiktok",
+      "destination": "/auditor?utm_source=tiktok&utm_medium=organic_social&utm_campaign=auditor_dazenty&utm_content=profile",
+      "permanent": false
+    },
+    {
+      "source": "/auditor/linkedin",
+      "destination": "/auditor?utm_source=linkedin&utm_medium=organic_social&utm_campaign=auditor_dazenty&utm_content=post",
+      "permanent": false
+    },
+    {
       "source": "/lib/(.*)",
       "destination": "/",
       "permanent": false
