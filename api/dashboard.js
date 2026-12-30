@@ -7,6 +7,7 @@
 import { guard, sbSelect } from '../lib/db.js';
 import { syncStripeSubscriptionPayments } from '../lib/stripe-sync.js';
 import { dueFollowups, funnel, bySource } from '../lib/lead-rules.js';
+import { auditorRequests } from '../lib/attribution.js';
 import { summarizeReceivables } from '../lib/receivable-rules.js';
 import { proposalDueByLead, proposalFollowup } from '../lib/proposal-rules.js';
 import { upcomingRenewals } from '../lib/renewal-rules.js';
@@ -51,6 +52,7 @@ export default async function handler(req, res) {
     const { start, end } = monthRange();
     const today = new Date().toISOString().slice(0, 10);
     const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+    const auditSince = new Date(Date.now() - 30 * 86400000).toISOString();
 
     // Añade a "Pagos" los cobros de suscripciones de Stripe que aún no estén
     // (por si el webhook falló o llegó antes de guardar la suscripción)
@@ -79,6 +81,7 @@ export default async function handler(req, res) {
       openProposals,
       coveragePayments,
       domainRows,
+      inboundAuditorRows,
     ] = await Promise.all([
       sbSelect('payments', `payment_date=gte.${start}&payment_date=lt.${end}&select=amount`),
       sbSelect('invoices', `status=in.(pendiente,parcial,vencida)&select=total,paid_amount`),
@@ -96,6 +99,8 @@ export default async function handler(req, res) {
       optional('renewals', () => sbSelect('payments',
         'stripe_payment_id=is.null&coverage_end=not.is.null&select=client_id,amount,coverage_end,service_concept&limit=1000'), []),
       optional('domains', () => sbSelect('domains', 'select=id,domain,client_id,expires_at,renewal_price&order=expires_at.asc&limit=1000'), []),
+      optional('auditor attribution', () => selectAll('activities',
+        `select=id,metadata&entity_type=eq.lead&action=eq.note&metadata->>kind=eq.contact_inbound&metadata->>origin=eq.auditor&created_at=gte.${auditSince}&order=id`), null),
     ]);
 
     const facturado_mes = round2(paymentsMonth.reduce((s, p) => s + Number(p.amount), 0));
@@ -135,6 +140,7 @@ export default async function handler(req, res) {
       leads_total: leads.length,
       embudo,
       leads_por_origen: bySource(leads).slice(0, 6),
+      auditor_solicitudes: inboundAuditorRows === null ? null : auditorRequests(inboundAuditorRows),
       seguimientos_total: seguimientos.length,
       seguimientos: seguimientos.slice(0, 8).map(l => ({
         id: l.id, name: l.name, company: l.company, stage: l.stage, temperature: l.temperature,

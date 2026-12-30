@@ -913,6 +913,11 @@
         <section class="lg:col-span-2 bg-brand-gray border border-white/5 rounded-2xl p-4 sm:p-5">
           <h2 class="font-display font-semibold text-sm mb-4">Qué canal funciona</h2>
           <div id="homeSources"></div>
+          <div class="mt-5 pt-4 border-t border-white/10">
+            <h3 class="font-display font-semibold text-sm mb-1">Solicitudes del auditor</h3>
+            <p class="text-xs text-gray-500 mb-3">Últimos 30 días · solicitudes registradas, no visitas únicas.</p>
+            <div id="homeAuditorSources"></div>
+          </div>
         </section>
       </div>
 
@@ -6095,6 +6100,7 @@ function paintHome(data) {
     setProposalsBadge(data.propuestas_abiertas?.due || 0);
     renderHomeFunnel(data);
     renderHomeSources(data);
+    renderHomeAuditorSources(data);
     renderHomeUrgentTasks(data.tareas_urgentes_hoy || []);
     renderHomeUpcomingEvents(data.proximos_eventos || []);
     renderActivityItems(document.getElementById('homeActivity'), data.actividad_reciente || [], 'Sin actividad reciente.');
@@ -6221,6 +6227,17 @@ function renderHomeSources(d) {
       <span class="${r.advanced ? 'text-violet-300' : 'text-gray-600'}">${fmtAmt(r.advanced)}</span>
       <span class="${r.won ? 'text-emerald-300' : 'text-gray-600'}">${fmtAmt(r.won)}</span></div>`).join('')}
     <p class="text-[11px] text-gray-600 mt-3">«Avanzan» = propuesta, reunión o ganado.</p>`;
+}
+
+function renderHomeAuditorSources(d) {
+  const box = document.getElementById('homeAuditorSources');
+  if (!box) return;
+  if (!Array.isArray(d.auditor_solicitudes)) {
+    box.innerHTML = '<p class="text-xs text-gray-500">Datos de solicitudes no disponibles.</p>';
+    return;
+  }
+  const labels = { instagram:'Instagram', tiktok:'TikTok', linkedin:'LinkedIn', google:'Google (campaña)', unknown:'Sin atribución' };
+  box.innerHTML = d.auditor_solicitudes.map(r => `<div class="flex items-center justify-between gap-2 py-1.5 text-xs"><span class="text-gray-300">${esc(labels[r.source] || 'Sin atribución')}</span><span class="font-medium text-white">${fmtAmt(r.count)}</span></div>`).join('');
 }
 
 async function renderHomeUrgentTasks(tasks) {

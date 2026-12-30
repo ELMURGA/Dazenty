@@ -1,5 +1,7 @@
 // api/contact.js — Serverless function: Vercel + Resend
 import { withinRateLimit, clientIp } from '../lib/db.js';
+import { attribution, attributionLabel } from '../lib/attribution.js';
+import { registerInbound, REQUEST_ID_RE } from '../lib/contact-inbound.js';
 
 export default async function handler(req, res) {
     if (req.method !== 'POST') {
@@ -10,6 +12,7 @@ export default async function handler(req, res) {
     if (website || [rawName, address, text, service].some(v => typeof v !== 'string')) {
         return res.status(400).json({ error: 'Revisa los campos del formulario.' });
     }
+    const campaign = attribution(req.body);
     const name = rawName.trim();
     const email = address.trim();
     const message = text.trim();
@@ -47,7 +50,7 @@ export default async function handler(req, res) {
             method: 'POST',
             signal: AbortSignal.timeout(10000),
             headers: {
-                ...(/^[a-f0-9-]{36}$/i.test(requestId) ? { 'Idempotency-Key': 'contact-' + requestId } : {}),
+                ...(REQUEST_ID_RE.test(requestId || '') ? { 'Idempotency-Key': 'contact-' + requestId } : {}),
                 'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
                 'Content-Type': 'application/json',
             },
@@ -61,6 +64,8 @@ export default async function handler(req, res) {
                     <p><strong>Nombre:</strong> ${esc(name)}</p>
                     <p><strong>Email:</strong> ${esc(email)}</p>
                     <p><strong>Servicio:</strong> ${esc(service || 'No especificado')}</p>
+                    <p><strong>Origen:</strong> ${esc(attributionLabel(campaign))}</p>
+                    ${REQUEST_ID_RE.test(requestId || '') ? `<p><strong>Referencia de solicitud:</strong> ${esc(requestId)}</p>` : ''}
                     <p><strong>Mensaje:</strong></p>
                     <p style="white-space:pre-wrap">${esc(message)}</p>
                 `,
@@ -72,7 +77,19 @@ export default async function handler(req, res) {
             return res.status(502).json({ error: 'Error al enviar el email' });
         }
 
-        return res.status(200).json({ ok: true });
+        // Keep email delivery independent. A CRM outage must not lose a real enquiry.
+        // Its email contains attribution + request reference for a controlled recovery.
+        let crmRecorded;
+        if (campaign.origin === 'auditor' || campaign.source !== 'unknown') {
+            crmRecorded = false;
+            try {
+                await registerInbound({ name, email, service, message, requestId, campaign });
+                crmRecorded = true;
+            } catch {
+                console.error('Contacto aceptado por correo, pendiente de registro CRM');
+            }
+        }
+        return res.status(200).json({ ok: true, ...(crmRecorded !== undefined ? { crmRecorded } : {}) });
     } catch (err) {
         console.error('Fallo de conexión con correo');
         return res.status(500).json({ error: 'Error interno del servidor' });

@@ -247,3 +247,11 @@ Los resultados varían según red, CPU y scripts externos; no hay garantía de u
 ---
 
 © 2026 Dazenty. Todos los derechos reservados.
+
+
+### Captación entrante desde el auditor
+- Enlaces: `/auditor?utm_source=instagram&utm_medium=organic_social&utm_campaign=auditor_dazenty&utm_content=profile` (TikTok y LinkedIn: misma campaña, fuente distinta; Google solo etiquetas explícitas `organic_search`).
+- El enlace de presupuesto transmite las etiquetas fijas y `origin=auditor`, no la URL auditada. El dominio editable se transfiere como antes por fragmento. Sin etiquetas completas: canal desconocido.
+- Tras aceptación del correo de contacto por Resend, el servidor intenta registrar la solicitud en CRM: un lead por correo normalizado, una nota por solicitud, sin sobrescribir fases, fuentes ni bajas preexistentes y sin alimentar colas de prospección. Si falla el CRM, el correo aceptado conserva origen y referencia; revisar/reconciliar manualmente, no reenviar al cliente.
+- Inicio → Qué canal funciona → Solicitudes del auditor: solicitudes registradas de los últimos 30 días, no personas únicas. Vercel Analytics del proyecto Auditor web: `Auditor Visit` (cargas) y `Auditoria` (análisis iniciados), ambos por propiedad `source`; el anterior `Contact Form Submitted` cuenta aceptaciones del proveedor, no entrega. No inferir conversiones de usuarios únicos ni de campañas antiguas sin etiqueta.
+- La atribución de la solicitud funciona sin almacenar identificadores de navegación ni exigir registro o cookies de analítica; no afecta al botón WhatsApp, que no se cuenta como solicitud.

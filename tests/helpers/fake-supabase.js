@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 
 export const FAKE_HOST = 'fake.supabase.test';
 
-const UNIQUE = { app_settings: ['key'], clients: ['slug'], message_templates: ['name'], domains: ['domain'] };
+const UNIQUE = { leads: ['id'], activities: ['id'], app_settings: ['key'], clients: ['slug'], message_templates: ['name'], domains: ['domain'] };
 
 function splitTop(str) {
   const parts = [];
@@ -48,7 +48,7 @@ export function matches(row, key, cond) {
     [op, ...rest] = val.split('.');
     val = rest.join('.');
   }
-  const cell = row[key];
+  const cell = key.includes("->>") ? row[key.split("->>")[0]]?.[key.split("->>")[1]] : row[key];
   let r;
   switch (op) {
     case 'eq': r = String(cell) === val; break;
@@ -60,6 +60,7 @@ export function matches(row, key, cond) {
     case 'lte': r = cell != null && compare(cell, val) <= 0; break;
     case 'gt': r = cell != null && compare(cell, val) > 0; break;
     case 'gte': r = cell != null && compare(cell, val) >= 0; break;
+    case 'like': r = cell != null && ilikeRegex(val).test(String(cell)); break;
     case 'ilike': r = cell != null && ilikeRegex(val).test(String(cell)); break;
     default: r = true;
   }
@@ -164,7 +165,7 @@ export function createFakeSupabase(tables) {
       const items = Array.isArray(body) ? body : [body];
       const created = [];
       for (const item of items) {
-        const conflict = (UNIQUE[table] || []).find(col => db[table].some(r => r[col] === item[col]));
+        const conflict = (UNIQUE[table] || []).find(col => item[col] != null && db[table].some(r => r[col] === item[col]));
         const onConflict = u.searchParams.get('on_conflict');
         const existing = onConflict && db[table].find(r => r[onConflict] === item[onConflict]);
         const keyed = table === 'push_log' ? db[table].find(r => r.kind === item.kind && r.notif_date === item.notif_date) : existing;

@@ -175,6 +175,18 @@ if (contactForm) {
         message.value = `Hola, he usado el auditor de Dazenty para ${auditorHost} y me gustaría pedir presupuesto para corregir los fallos del informe.`;
     }
 
+    const campaignQuery = new URLSearchParams(window.location.search);
+    const campaignParam = key => campaignQuery.getAll(key).length === 1 ? campaignQuery.get(key) : null;
+    const campaignSource = ['instagram', 'tiktok', 'linkedin', 'google'].includes(campaignParam('utm_source')) ? campaignParam('utm_source') : null;
+    const campaignMedium = campaignSource === 'google' ? 'organic_search' : 'organic_social';
+    const campaignValid = campaignSource && campaignParam('utm_medium') === campaignMedium && campaignParam('utm_campaign') === 'auditor_dazenty';
+    const campaignPlacement = campaignParam('utm_content');
+    const inboundAttribution = {
+        origin: auditorHost || campaignParam('origin') === 'auditor' ? 'auditor' : 'web',
+        ...(campaignValid ? { utm_source: campaignSource, utm_medium: campaignMedium, utm_campaign: 'auditor_dazenty',
+            ...(['bio', 'story', 'post', 'reel', 'video', 'profile', 'perfil', 'search', 'story_reel_01'].includes(campaignPlacement) ? { utm_content: campaignPlacement } : {}) } : {}),
+    };
+
     let requestId;
     contactForm.addEventListener('input', () => { requestId = null; });
     // iOS FIX: el teclado virtual hace que Safari salte al top cuando el body
@@ -241,6 +253,7 @@ if (contactForm) {
             service: contactForm.querySelector('[name="service"]').value,
             message: contactForm.querySelector('[name="message"]').value.trim(),
             website: contactForm.querySelector('[name="website"]').value,
+            ...inboundAttribution,
             requestId: requestId ||= globalThis.crypto?.randomUUID?.(),
         };
 
@@ -255,7 +268,7 @@ if (contactForm) {
             if (res.ok && result?.ok === true) {
                 requestId = null;
                 feedback.textContent = 'Hemos recibido tu solicitud.';
-                window.va && window.va('event', { name: 'Contact Form Submitted', data: { service: payload.service, ...(auditorHost ? { source: 'auditor' } : {}) } });
+                window.analyticsAllowed && window.va && window.va('event', { name: 'Contact Form Submitted', data: { service: payload.service, ...(inboundAttribution.origin === 'auditor' ? { source: 'auditor' } : {}), channel: inboundAttribution.utm_source || 'unknown' } });
                 contactForm.reset();
                 submitBtn.textContent = '✓ Mensaje enviado. ¡Gracias!';
                 submitBtn.style.background = '#22c55e';
