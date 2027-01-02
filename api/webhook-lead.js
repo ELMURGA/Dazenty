@@ -54,6 +54,8 @@
 
 import { guardWebhook, sbInsert, sbUpdateOptional, sbSelect, logActivity } from '../lib/db.js';
 import { isWhatsappContact, isEmailContact } from '../lib/lead-contact.js';
+import { identityKeys, enforceSuppression, isDoNotContact } from '../lib/lead-suppression.js';
+import { loadLeadIdentityIndex, fetchLeadPages } from '../lib/lead-suppression-db.js';
 
 const STAGES = ['nuevo', 'email_no_enviado', 'contactada', 'propuesta', 'reunion', 'ganado', 'perdido'];
 const PRIORITIES = ['alta', 'media', 'baja', 'no_contactar'];
@@ -70,6 +72,13 @@ const normalizar = (s) =>
     .trim();
 
 async function findExistingLead(body) {
+  const id = body.lead_id || body.id;
+  if (id) {
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(id))) throw Object.assign(new Error('id inválido'), {status:400});
+    const rows = await sbSelect('leads', `select=*&id=eq.${id}&limit=1`);
+    if (!rows.length) throw Object.assign(new Error('Lead no encontrado'), {status:404});
+    return rows[0];
+  }
   if (body.external_id) {
     const rows = await sbSelect(
       'leads',
@@ -140,44 +149,41 @@ export default async function handler(req, res) {
     const action = body.action || 'create';
 
     if (action === 'check_duplicate') {
-      if (!body.company) return res.status(400).json({ error: 'Se requiere "company"' });
-      // Mismo negocio = mismo nombre, mismo email o mismo WhatsApp (antes solo se miraba el nombre exacto)
-      // Entre comillas: un nombre con comas o paréntesis rompería el filtro or=() de PostgREST
-      const q = (v) => encodeURIComponent('"' + String(v).replace(/[\\"]/g, '\\$&') + '"');
-      const filtros = [`company.ilike.${q(body.company)}`];
-      const email = String(body.email || '').trim().toLowerCase();
-      if (/^[^\s@,()]+@[^\s@,()]+$/.test(email)) filtros.push(`email.ilike.${q(email)}`);
-      const wa = String(body.whatsapp || '').replace(/\D/g, '');
-      if (wa.length >= 9) filtros.push(`whatsapp.ilike.*${wa.slice(-9)}*`);
-      const rows = await sbSelect(
-        'leads',
-        `select=id,company,stage,lost_reason,created_at&or=(${filtros.join(',')})&order=created_at.desc&limit=5`
-      );
-      const baja = rows.some((r) => r.lost_reason === 'baja');
-      return res.json({ exists: rows.length > 0, do_not_contact: baja, lead: rows[0] || null });
+      if (!identityKeys(body).size) return res.status(400).json({ error: 'Se requiere una identidad de empresa o destino válida' });
+      const { exists, do_not_contact, lead } = (await loadLeadIdentityIndex()).check(body);
+      const summary = lead && { id: lead.id, company: lead.company, stage: lead.stage, lost_reason: lead.lost_reason, created_at: lead.created_at };
+      return res.json({ exists, do_not_contact, lead: summary || null });
     }
 
     if (action === 'find_by_company') {
       if (!body.query) return res.status(400).json({ error: 'Se requiere "query"' });
-      return res.json(await buscarPorEmpresaDifuso(body.query));
+      const result = await buscarPorEmpresaDifuso(body.query);
+      if (result.encontrado) {
+        const check = (await loadLeadIdentityIndex()).check({ id: result.id, company: result.empresa, whatsapp: result.whatsapp });
+        if (check.do_not_contact || check.lead?.stage === 'perdido') return res.json({
+          encontrado: false, buscado: body.query, do_not_contact: check.do_not_contact, bloqueado: true,
+          sugerencias: '', motivo: 'No contactar: lead excluido'
+        });
+      }
+      return res.json(result);
     }
 
-    if (action === 'list_pending_email') {
-      const limit = Math.min(Number(body.limit) || 20, 100);
-      const rows = await sbSelect(
-        'leads',
-        `select=id,company,email,email_asunto,email_cuerpo,notes,city,sector,website&stage=in.(nuevo,email_no_enviado)&email=not.is.null&email_cuerpo=not.is.null&or=(external_id.is.null,external_id.not.like.inbound-web:*)&order=created_at.asc&limit=${limit}`
-      );
-      return res.json({ leads: rows });
-    }
-
-    if (action === 'list_missing_whatsapp') {
-      const limit = Math.min(Number(body.limit) || 20, 100);
-      const rows = await sbSelect(
-        'leads',
-        `select=id,company,email,phone,website,whatsapp_msg,sector,city,notes&whatsapp=is.null&website=not.is.null&whatsapp_contacted_at=is.null&or=(external_id.is.null,external_id.not.like.inbound-web:*)&order=created_at.asc&limit=${limit}`
-      );
-      return res.json({ leads: rows });
+    if (['list_pending_email','list_missing_whatsapp','list_pending_whatsapp'].includes(action)) {
+      const limit = Math.max(1, Math.min(Math.floor(Number(body.limit) || 20), 100));
+      const filters = {
+        list_pending_email: 'stage=in.(nuevo,email_no_enviado)&email=not.is.null&email_cuerpo=not.is.null',
+        list_missing_whatsapp: 'stage=not.in.(ganado,perdido)&whatsapp=is.null&website=not.is.null&whatsapp_contacted_at=is.null',
+        list_pending_whatsapp: 'stage=not.in.(ganado,perdido)&whatsapp=not.is.null&whatsapp_contacted_at=is.null&whatsapp_msg=not.is.null&lost_reason=is.null',
+      };
+      const index = await loadLeadIdentityIndex();
+      const rows = await fetchLeadPages(`${filters[action]}&or=(external_id.is.null,external_id.not.like.inbound-web:*)&order=created_at.asc,id.asc`,
+        'id,external_id,name,company,stage,lost_reason,reply_type,priority,email,phone,instagram,whatsapp,website,city,sector,notes,email_asunto,email_cuerpo,whatsapp_msg,instagram_msg,whatsapp_contacted_at');
+      const eligible = rows.filter(row => {
+        if (isDoNotContact(row) || ['ganado','perdido'].includes(row.stage) || String(row.external_id || '').startsWith('inbound-web:')) return false;
+        const check = index.check(row);
+        return !check.do_not_contact && check.lead?.stage !== 'perdido';
+      });
+      return res.json({ leads: eligible.slice(0,limit) });
     }
 
     if (action === 'update') {
@@ -204,6 +210,7 @@ export default async function handler(req, res) {
         if (body.whatsapp_msg) patch.whatsapp_msg = body.whatsapp_msg;
         if (body.instagram_msg) patch.instagram_msg = body.instagram_msg;
         if (REPLY_TYPES.includes(body.reply_type)) patch.reply_type = body.reply_type;
+        if (PRIORITIES.includes(body.priority)) patch.priority = body.priority;
         if (body.mark_followup_sent) patch.followup_sent_at = new Date().toISOString();
         if (body.external_id && !existing.external_id) patch.external_id = body.external_id;
 
@@ -235,11 +242,19 @@ export default async function handler(req, res) {
           patch.awaiting_reply = false;
         }
 
-        const updated = await sbUpdateOptional('leads', existing.id, patch, optional);
-        if (body.mark_replied === true) {
+        const index = await loadLeadIdentityIndex();
+        const blocked = isDoNotContact(existing) || index.check({...existing,...patch}).do_not_contact;
+        if (blocked && (byWhatsapp || byEmail || body.mark_followup_sent)) {
+          return res.status(409).json({ error: 'No contactar: lead excluido', do_not_contact: true });
+        }
+        // Routine updates must not overwrite contact aliases or erase a prior opposition.
+        if (isDoNotContact(existing)) for (const field of ['phone','email','instagram','whatsapp','external_id']) delete patch[field];
+        const safePatch = enforceSuppression(existing, blocked && !isDoNotContact(existing) ? {...patch,priority:'no_contactar'} : patch);
+        const updated = await sbUpdateOptional('leads', existing.id, safePatch, optional);
+        if (body.mark_replied === true && safePatch.awaiting_reply === true) {
           await logActivity('lead', existing.id, 'reply', `"${updated.name}" ha respondido: falta contestar (vía n8n)`, { awaiting: true });
         }
-        if (body.stage) {
+        if (body.stage && updated.stage === body.stage) {
           await logActivity('lead', existing.id, 'stage_changed', `Lead "${updated.name}" movido a "${body.stage}" vía n8n`);
         }
         return res.json(updated);
@@ -283,7 +298,11 @@ export default async function handler(req, res) {
       lead.awaiting_reply = true;
       lead.replied_at = new Date().toISOString();
     }
-    const created = await sbInsert('leads', lead);
+    if (body.lost_reason) lead.lost_reason = body.lost_reason;
+    if (REPLY_TYPES.includes(body.reply_type)) lead.reply_type = body.reply_type;
+    const duplicate = (await loadLeadIdentityIndex()).check(lead);
+    if (duplicate.do_not_contact) return res.status(409).json({ error: 'No contactar: lead excluido', do_not_contact: true });
+    const created = await sbInsert('leads', enforceSuppression(null, lead));
     await logActivity('lead', created.id, 'created', `Nuevo lead vía n8n: ${created.name}`);
     return res.status(201).json(created);
   } catch (err) {

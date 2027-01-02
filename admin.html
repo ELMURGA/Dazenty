@@ -3772,8 +3772,11 @@ function addDaysIso(iso, days) {
   return isoDay(new Date(y, m - 1, d + days));
 }
 
+function leadBlocked(l) {
+  return !!l && (l.do_not_contact === true || l.reply_type === 'baja' || l.priority === 'no_contactar' || l.lost_reason === 'baja');
+}
 function leadFollowup(l, today = leadToday()) {
-  if (!l || LEAD_CLOSED.includes(l.stage)) return { due: false };
+  if (!l || leadBlocked(l) || LEAD_CLOSED.includes(l.stage)) return { due: false };
   if (l.awaiting_reply) {
     const waiting = l.replied_at ? dayDiff(tsDay(l.replied_at), today) : 0;
     return { due: true, awaiting: true, overdueDays: Math.max(waiting || 0, 0), reason: 'respondio' };
@@ -3858,6 +3861,7 @@ function leadProposalTotal(l) {
 }
 
 function leadWaLink(l) {
+  if (leadBlocked(l)) return '';
   let digits = String(l.whatsapp || l.phone || '').replace(/\D/g, '');
   if (digits.length === 9 && /^[6789]/.test(digits)) digits = '34' + digits; // móvil/fijo español sin prefijo
   return digits.length >= 10 ? `https://wa.me/${digits}` : '';
@@ -4047,7 +4051,7 @@ function leadRowHtml({ l, f }) {
       </div>
       <div class="lc-stage">
         <select aria-label="Fase de ${esc(l.name)}" class="lead-stage-select" style="--c:${meta.color}"
-          onclick="event.stopPropagation()" onchange="quickChangeLeadStage('${l.id}', this.value)">
+          onclick="event.stopPropagation()" onchange="quickChangeLeadStage('${l.id}', this.value)" ${leadBlocked(l) ? 'disabled' : ''}>
           ${LEAD_STAGES.map(([s, lb]) => `<option value="${s}" ${s === l.stage ? 'selected' : ''}>${lb}</option>`).join('')}
         </select>
       </div>
@@ -4058,6 +4062,7 @@ function leadRowHtml({ l, f }) {
       </div>
       <div class="lc-value"${propTotal ? ' title="Importe de las propuestas enviadas" style="color:#c4b5fd"' : ''}>${value}</div>
       <div class="lc-actions">
+        ${leadBlocked(l) ? '<span class="text-xs text-red-300">No contactar</span>' : `
         ${wa ? `<a href="${wa}" target="_blank" rel="noopener noreferrer" class="lead-act" title="Abrir WhatsApp" aria-label="Abrir WhatsApp de ${esc(l.name)}" onclick="event.stopPropagation()">
           ${waIcon()}</a>` : ''}
         <button type="button" class="lead-act${l.awaiting_reply ? ' on' : ''}" aria-pressed="${!!l.awaiting_reply}"
@@ -4068,7 +4073,7 @@ function leadRowHtml({ l, f }) {
         </button>
         <button type="button" class="lead-act" title="Registrar contacto de hoy" aria-label="Registrar contacto con ${esc(l.name)}" onclick="event.stopPropagation(); quickContact('${l.id}')">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-        </button>
+        </button>`}
       </div>
     </div>`;
 }
@@ -4221,6 +4226,7 @@ async function openLeadById(id) {
 }
 
 function leadQuickLinks(l) {
+  if (leadBlocked(l)) return '';
   const wa = leadWaLink(l);
   const ig = String(l.instagram || '').replace(/^@/, '').trim();
   const links = [
@@ -4244,18 +4250,19 @@ function renderLeadDetail(l) {
   badge.innerHTML = `<span class="lead-stage-dot" style="--dot-color:${meta.color}"></span>${esc(meta.label)}`;
 
   const f = leadFollowup(l);
-  const closed = LEAD_CLOSED.includes(l.stage);
+  const blocked = leadBlocked(l);
+  const closed = blocked || LEAD_CLOSED.includes(l.stage);
   const today = leadToday();
   const defaultNext = l.next_followup_at || addDaysIso(today, LEAD_HOT.includes(l.stage) ? 3 : 7);
   const last = agoLabel(leadLastContact(l));
   const igHandle = (l.instagram || '').replace(/^@/, '').trim();
 
   const contacto = [
-    leadDetailRow('Email', l.email ? `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>` : ''),
-    leadDetailRow('Teléfono', l.phone ? `<a href="tel:${esc(l.phone)}">${esc(l.phone)}</a>` : ''),
+    leadDetailRow('Email', l.email ? (blocked ? esc(l.email) : `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>`) : ''),
+    leadDetailRow('Teléfono', l.phone ? (blocked ? esc(l.phone) : `<a href="tel:${esc(l.phone)}">${esc(l.phone)}</a>`) : ''),
     leadDetailRow('WhatsApp', leadWaLink(l) ? `<a href="${leadWaLink(l)}" target="_blank" rel="noopener">${esc(l.whatsapp || l.phone)}</a>` : (l.whatsapp ? esc(l.whatsapp) : '')),
     leadDetailRow('Web', l.website ? `<a href="${safeUrl(l.website)}" target="_blank" rel="noopener noreferrer">${esc(l.website)}</a>` : ''),
-    leadDetailRow('Instagram', igHandle ? `<a href="https://instagram.com/${esc(igHandle)}" target="_blank" rel="noopener">@${esc(igHandle)}</a>` : ''),
+    leadDetailRow('Instagram', igHandle ? (blocked ? '@'+esc(igHandle) : `<a href="https://instagram.com/${esc(igHandle)}" target="_blank" rel="noopener">@${esc(igHandle)}</a>`) : ''),
   ].join('');
   const comerciales = [
     leadDetailRow('Origen', l.source ? esc(l.source) : ''),
@@ -4308,13 +4315,13 @@ function renderLeadDetail(l) {
         <button type="button" class="btn-chip" onclick="toggleLeadReply('${l.id}', false)">Ya le contesté</button>
       </div>
     </div>` : '';
-  const convert = l.converted_client_id
+  const convert = blocked ? '' : l.converted_client_id
     ? `<p class="text-xs text-emerald-400 mt-6">Ya es cliente. <button type="button" class="underline" onclick="closeLeadDetail(); switchView('clients')">Ver clientes</button></p>`
     : `<button type="button" onclick="convertLeadToClient()" class="mt-6 w-full border border-emerald-400/30 text-emerald-300 rounded-xl px-5 py-3 text-sm font-medium hover:bg-emerald-400/10 transition-colors">Convertir en cliente</button>`;
 
   document.getElementById('leadDetailBody').innerHTML = `
     ${replyBanner}
-    <div class="flex flex-wrap gap-2 mb-5">${links}<button type="button" class="lead-quick-link" onclick="openTemplateForLead('${l.id}')">Usar plantilla</button>${closed || l.awaiting_reply ? '' : `<button type="button" class="lead-quick-link" onclick="toggleLeadReply('${l.id}', true)">Ha respondido</button>`}</div>
+    ${blocked ? '<p class="text-sm text-red-300 mb-5">No contactar · Exclusión comercial registrada</p>' : `<div class="flex flex-wrap gap-2 mb-5">${links}<button type="button" class="lead-quick-link" onclick="openTemplateForLead('${l.id}')">Usar plantilla</button>${closed || l.awaiting_reply ? '' : `<button type="button" class="lead-quick-link" onclick="toggleLeadReply('${l.id}', true)">Ha respondido</button>`}</div>`}
     ${follow}
     ${contacto ? `<p class="entity-section-title mt-6">Contacto</p><div class="mb-2">${contacto}</div>` : ''}
     ${comerciales ? `<p class="entity-section-title mt-6">Datos comerciales</p><div class="mb-2">${comerciales}</div>` : ''}
@@ -4323,6 +4330,7 @@ function renderLeadDetail(l) {
     <p class="entity-section-title mt-6">Historial</p>
     <div id="leadTimeline" class="lead-timeline"><p class="text-sm text-gray-600">Cargando…</p></div>
     ${convert}`;
+  document.getElementById('leadDetailDeleteBtn').disabled = blocked;
   document.getElementById('leadDetailDeleteBtn').onclick = () => askDeleteEntity('lead', l.id, '¿Eliminar este lead?');
   loadLeadTimeline(l.id);
 }
@@ -6357,6 +6365,7 @@ function longDate(iso) {
 
 // ── Contexto de cada tipo de destinatario: de aquí salen las variables y el teléfono ──
 function ctxForLead(l) {
+  if (leadBlocked(l)) return null;
   const openProposal = proposalsData.find(p => p.lead_id === l.id && PROPOSAL_OPEN.includes(p.status));
   const category = openProposal || l.stage === 'propuesta' ? 'propuesta' : l.stage === 'reunion' ? 'reunion' : 'lead';
   const chans = leadContactChannels(l).map(c => c.key);
@@ -6409,10 +6418,10 @@ function parseTplTarget(value) {
 // tocan primero), los clientes y los dominios
 function tplTargetOptions(ctx) {
   const today = leadToday();
-  const open = leadsData.filter(l => !LEAD_CLOSED.includes(l.stage));
+  const open = leadsData.filter(l => !leadBlocked(l) && !LEAD_CLOSED.includes(l.stage));
   const rank = l => (l.awaiting_reply ? 0 : leadFollowup(l, today).due ? 1 : 2);
   const leads = open.sort((a, b) => rank(a) - rank(b) || String(b.updated_at || '').localeCompare(String(a.updated_at || ''))).slice(0, 300);
-  if (ctx.leadId && !leads.some(l => l.id === ctx.leadId)) { const l = leadsData.find(x => x.id === ctx.leadId); if (l) leads.unshift(l); }
+  if (ctx.leadId && !leads.some(l => l.id === ctx.leadId)) { const l = leadsData.find(x => x.id === ctx.leadId); if (l && !leadBlocked(l)) leads.unshift(l); }
   const opt = (v, label) => `<option value="${esc(v)}" ${v === ctx.target ? 'selected' : ''}>${esc(label)}</option>`;
   const group = (label, items) => items.length ? `<optgroup label="${esc(label)}">${items.join('')}</optgroup>` : '';
   return `<option value="">Sin destinatario (escribir a mano)</option>`
@@ -6547,6 +6556,7 @@ async function copyTemplateText() {
 // Plantilla pensada para un lead: elige la categoría según su fase y rellena sus datos
 function openTemplateForLead(id) {
   const l = leadsData.find(x => x.id === id) || homeDueCache.find(x => x.id === id);
+  if (leadBlocked(l)) return showToast('No contactar: lead excluido', 'error');
   if (l) openTemplatePicker(ctxForLead(l));
 }
 // Desde una propuesta (de un lead o de un cliente): importe y enlace de la propuesta
@@ -6554,7 +6564,7 @@ function openTemplateForProposal(id) {
   const p = proposalsData.find(x => x.id === id);
   if (!p) return;
   let ctx = null;
-  if (p.lead_id) { const l = leadsData.find(x => x.id === p.lead_id); if (l) ctx = ctxForLead(l); }
+  if (p.lead_id) { const l = leadsData.find(x => x.id === p.lead_id); if (leadBlocked(l)) return showToast('No contactar: lead excluido', 'error'); if (l) ctx = ctxForLead(l); }
   else if (p.client_id) { const c = clientById(p.client_id); if (c) ctx = ctxForClient(c, { category: 'propuesta' }); }
   if (!ctx) { showToast('No se encontró a quién va la propuesta', 'error'); return; }
   openTemplatePicker({ ...ctx, category: 'propuesta', prefer: 'Propuesta enviada con precio', title: `Propuesta «${p.title}» · ${ctx.title.replace(/^Para /, '')}`,

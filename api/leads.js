@@ -13,6 +13,8 @@
 // ==========================================================
 
 import { guard, sbSelect, sbInsert, sbUpdate, sbUpdateOptional, sbDelete, logActivity, SB_URL, sbHeaders } from '../lib/db.js';
+import { createLeadIdentityIndex, enforceSuppression, isDoNotContact } from '../lib/lead-suppression.js';
+import { checkDoNotContact, loadLeadIdentityIndex } from '../lib/lead-suppression-db.js';
 import { madridNow } from '../lib/push.js';
 import {
   CHANNELS, normalizeFollowupFields, suggestNextFollowup, isIsoDate,
@@ -46,6 +48,7 @@ async function loadLead(id) {
 // Registra un contacto: guarda fecha, canal y próximo seguimiento, y lo deja en el historial
 async function registerContact(id, body) {
   const lead = await loadLead(id);
+  if (await checkDoNotContact(lead)) throw httpError(409, 'No contactar: lead excluido');
   const today = madridNow().date;
   const note = String(body.note || '').trim().slice(0, NOTE_MAX);
   const channel = body.channel || lead.channel || null;
@@ -78,6 +81,7 @@ async function registerContact(id, body) {
 async function setAwaitingReply(id, body) {
   const lead = await loadLead(id);
   const awaiting = body.awaiting !== false;
+  if (awaiting && await checkDoNotContact(lead)) throw httpError(409, 'No contactar: lead excluido');
   const patch = awaiting
     ? { awaiting_reply: true, replied_at: new Date().toISOString() }
     : { awaiting_reply: false };
@@ -90,6 +94,7 @@ async function setAwaitingReply(id, body) {
 
 async function convertToClient(id) {
   const lead = await loadLead(id);
+  if (await checkDoNotContact(lead)) throw httpError(409, 'No contactar: lead excluido');
   if (lead.converted_client_id) throw httpError(409, 'Este lead ya está convertido en cliente');
   const clientName = lead.company || lead.name;
 
@@ -128,15 +133,18 @@ async function bulkStage(body) {
   if (ids.some(i => !UUID_RE.test(String(i)))) throw httpError(400, 'ids inválidos');
   if (!STAGES.includes(body.stage)) throw httpError(400, `stage inválido. Usa: ${STAGES.join(', ')}`);
 
+  const index = await loadLeadIdentityIndex();
+  const allowedIds = ids.filter(id => !index.check({id}).do_not_contact);
+  if (!allowedIds.length) return { updated: 0, skipped_no_contact: ids.length };
   const patch = { stage: body.stage };
   if (['ganado', 'perdido'].includes(body.stage)) patch.next_followup_at = null;
-  const r = await fetch(`${SB_URL}/rest/v1/leads?id=in.(${ids.join(',')})`, {
+  const r = await fetch(`${SB_URL}/rest/v1/leads?id=in.(${allowedIds.join(',')})`, {
     method: 'PATCH', headers: sbHeaders, body: JSON.stringify(patch),
   });
   if (!r.ok) throw httpError(502, `Supabase leads PATCH ${r.status}`);
   const rows = await r.json();
   await logActivity('lead', null, 'bulk_stage', `${rows.length} leads movidos a "${body.stage}"`, { ids, stage: body.stage });
-  return { updated: rows.length };
+  return { updated: rows.length, ...(allowedIds.length < ids.length ? {skipped_no_contact:ids.length-allowedIds.length} : {}) };
 }
 
 export default async function handler(req, res) {
@@ -160,13 +168,16 @@ export default async function handler(req, res) {
         }
         return all;
       };
+      let rows;
       try {
-        return res.json(await fetchAll(params));
+        rows = await fetchAll(params);
       } catch (err) {
         if (!slim) throw err;
         // Una columna de la lista aún no existe en la base de datos: se vuelve a pedir todo
-        return res.json(await fetchAll(params.replace(`select=${LEAD_LIST_COLUMNS}`, 'select=*')));
+        rows = await fetchAll(params.replace(`select=${LEAD_LIST_COLUMNS}`, 'select=*'));
       }
+      const index = stage ? await loadLeadIdentityIndex() : createLeadIdentityIndex(rows);
+      return res.json(rows.map(row => ({...row,do_not_contact:index.check(row).do_not_contact})));
     }
 
     if (req.method === 'POST' && action === 'contact') return res.json(await registerContact(id, req.body || {}));
@@ -187,6 +198,7 @@ export default async function handler(req, res) {
 
     if (req.method === 'POST') {
       const body = { ...req.body };
+      delete body.do_not_contact;
       if (!body.name) return res.status(400).json({ error: 'El nombre del lead es obligatorio' });
       if (body.stage && !STAGES.includes(body.stage)) {
         return res.status(400).json({ error: `stage inválido. Usa: ${STAGES.join(', ')}` });
@@ -194,7 +206,8 @@ export default async function handler(req, res) {
       const f = normalizeFollowupFields(body);
       if (f.error) return res.status(400).json({ error: f.error });
       Object.assign(body, f.fields);
-      const created = await sbInsert('leads', body);
+      if (await checkDoNotContact(body)) throw httpError(409, 'No contactar: lead excluido');
+      const created = await sbInsert('leads', enforceSuppression(null, body));
       await logActivity('lead', created.id, 'created', `Nuevo lead: ${created.name}`);
       return res.status(201).json(created);
     }
@@ -202,6 +215,7 @@ export default async function handler(req, res) {
     if (req.method === 'PUT') {
       if (!id) return res.status(400).json({ error: 'Parámetro id requerido' });
       const body = { ...req.body };
+      delete body.do_not_contact;
       if (body.stage && !STAGES.includes(body.stage)) {
         return res.status(400).json({ error: `stage inválido. Usa: ${STAGES.join(', ')}` });
       }
@@ -212,7 +226,13 @@ export default async function handler(req, res) {
       delete body.last_contact_at;
       delete body.replied_at; // lo escribe la acción "reply"
       if (['ganado', 'perdido'].includes(body.stage) && body.next_followup_at === undefined) body.next_followup_at = null;
-      const updated = await sbUpdate('leads', id, body);
+      const existing = await loadLead(id);
+      // Do not allow moving a blocked identity back into a prospecting stage.
+      const blocked = await checkDoNotContact({...existing,...body});
+      if (isDoNotContact(existing)) {
+        for (const field of ['id','name','company','external_id','email','phone','whatsapp','instagram']) delete body[field];
+      }
+      const updated = await sbUpdate('leads', id, enforceSuppression(existing, blocked && !isDoNotContact(existing) ? {...body,priority:'no_contactar'} : body));
       if (body.stage) {
         await logActivity('lead', id, 'stage_changed', `Lead "${updated.name}" movido a "${body.stage}"`);
       }
@@ -221,6 +241,8 @@ export default async function handler(req, res) {
 
     if (req.method === 'DELETE') {
       if (!id) return res.status(400).json({ error: 'Parámetro id requerido' });
+      const existing = await loadLead(id);
+      if (isDoNotContact(existing)) throw httpError(409, 'La exclusión debe conservarse; no se puede borrar mediante esta acción');
       await sbDelete('leads', id);
       await logActivity('lead', id, 'deleted', 'Lead eliminado');
       return res.status(204).end();

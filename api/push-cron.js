@@ -14,6 +14,7 @@
 // ==========================================================
 
 import { SB_URL, SB_KEY, sbHeaders, safeEqual, sbSelect } from '../lib/db.js';
+import { loadLeadIdentityIndex } from '../lib/lead-suppression-db.js';
 import { dueFollowups, followupsMessage } from '../lib/lead-rules.js';
 import { dueReceivables, receivablesMessage } from '../lib/receivable-rules.js';
 import { proposalDueByLead } from '../lib/proposal-rules.js';
@@ -69,7 +70,7 @@ export default async function handler(req, res) {
           leads.push(...await sbSelect('leads',
             `id=in.(${extraIds.join(',')})&stage=not.in.(ganado,perdido)&${select}`));
         }
-        message = followupsMessage(dueFollowups(leads, now.date, { proposalDue }));
+        message = followupsMessage(dueFollowups(leads, now.date, { proposalDue, identityIndex: await loadLeadIdentityIndex() }));
         if (!message) { results[kind] = 'sin seguimientos'; continue; }
       }
       if (kind === 'cobros') {

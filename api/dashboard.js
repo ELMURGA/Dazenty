@@ -87,7 +87,7 @@ export default async function handler(req, res) {
       sbSelect('invoices', `status=in.(pendiente,parcial,vencida)&select=total,paid_amount`),
       sbSelect('projects', `select=id,status`),
       sbSelect('tasks', `status=neq.completada&select=*&order=due_date.asc.nullslast`),
-      selectAll('leads', 'select=id,name,company,stage,source,created_at,updated_at,last_contact_at,whatsapp_contacted_at,channel,next_followup_at,temperature,value_estimate,city,whatsapp,phone,email,awaiting_reply,replied_at&order=id'),
+      selectAll('leads', 'select=id,name,company,stage,source,created_at,updated_at,last_contact_at,whatsapp_contacted_at,channel,next_followup_at,temperature,value_estimate,city,whatsapp,phone,email,instagram,external_id,lost_reason,reply_type,priority,awaiting_reply,replied_at&order=id'),
       sbSelect('clients', 'select=id,client_name,company_name,client_contact_name,client_contact_phone,status,service_name,stripe_subscription_id,stripe_subscription_status'),
       sbSelect('expenses', `expense_date=gte.${start}&expense_date=lt.${end}&select=amount`),
       sbSelect('activities', `select=*&order=created_at.desc&limit=12`),
