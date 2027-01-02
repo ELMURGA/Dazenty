@@ -223,7 +223,10 @@ export default async function handler(req, res) {
         const optional = {}; // columnas de la migración 021
         const byWhatsapp = isWhatsappContact(body);
         const byEmail = isEmailContact(body);
-        if (byWhatsapp) {
+        if (body.mark_voice_contact === true) {
+          patch.last_contact_at = now;
+          patch.channel = 'llamada';
+        } else if (byWhatsapp) {
           patch.whatsapp_contacted_at = now;
           patch.last_contact_at = now;
           patch.channel = 'whatsapp';
@@ -244,7 +247,7 @@ export default async function handler(req, res) {
 
         const index = await loadLeadIdentityIndex();
         const blocked = isDoNotContact(existing) || index.check({...existing,...patch}).do_not_contact;
-        if (blocked && (byWhatsapp || byEmail || body.mark_followup_sent)) {
+        if (blocked && (byWhatsapp || byEmail || body.mark_followup_sent || body.mark_voice_contact === true)) {
           return res.status(409).json({ error: 'No contactar: lead excluido', do_not_contact: true });
         }
         // Routine updates must not overwrite contact aliases or erase a prior opposition.
@@ -262,6 +265,7 @@ export default async function handler(req, res) {
       // Sin coincidencia: seguimos abajo y lo creamos para no perder los datos.
     }
 
+    if (body.mark_voice_contact === true) return res.status(400).json({error: 'Se requiere un lead existente para registrar la llamada'});
     if (!body.name && !body.company) {
       return res.status(400).json({ error: 'Se requiere "name" o "company"' });
     }

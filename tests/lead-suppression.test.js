@@ -78,6 +78,15 @@ test('voice opt-out writes status and keeps original narrative',async()=>{
  const r=await call({action:'update',lead_id:row.id,stage:'perdido',lost_reason:'Pidió no recibir más llamadas (agente de llamadas)',priority:'no_contactar',mark_replied:false});
  assert.equal(r.code,200);assert.equal(r.body.stage,'perdido');assert.equal(r.body.priority,'no_contactar');assert.equal(r.body.next_followup_at,null);assert.equal(r.body.awaiting_reply,false);assert.notEqual(r.body.reply_type,'baja');
 });
+test('voice contact updates known lead only without email or WhatsApp date; blocks suppression',async()=>{
+ const row=lead({company:'Test llamada'}); fake.db.leads.push(row);
+ const r=await call({action:'update',lead_id:row.id,stage:'reunion',mark_voice_contact:true});
+ assert.equal(r.code,200);assert.equal(r.body.channel,'llamada');assert.ok(r.body.last_contact_at);
+ assert.equal(r.body.whatsapp_contacted_at,undefined);assert.equal(r.body.email_contacted_at,undefined);
+ Object.assign(row,{stage:'perdido',priority:'no_contactar'});
+ assert.equal((await call({action:'update',lead_id:row.id,stage:'reunion',mark_voice_contact:true})).code,409);
+ assert.equal((await call({action:'create',company:'Test otro',mark_voice_contact:true})).code,400);
+});
 test('DB failure never appears as do_not_contact false',async()=>{
  const prev=globalThis.fetch;
  globalThis.fetch=async()=>Response.json({}, {status:503});
